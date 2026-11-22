@@ -4,7 +4,7 @@ Start with the [project overview](../README.md). Guides describe the current che
 
 ## Use and administer
 
-- [User guide](user/index.md): accounts, Mail, Drive, Vault and aliases; [Vault client setup and compatibility](user/vault-clients.md).
+- [User guide](user/index.md): accounts, Mail, Drive, Vault and aliases; [Vault client setup and compatibility](user/vault-clients.md); [Drive API tokens](user/drive-api.md).
 - [Administrator guide](admin/index.md): setup, users, domains, outbound mail and suspension.
 - [Development and local installation](development.md): Compose, bootstrap, testing and service configuration.
 - [Web client](../apps/web/README.md), [project website](../apps/landing/README.md) and [database package](../packages/db/README.md).

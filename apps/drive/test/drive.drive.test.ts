@@ -11,6 +11,10 @@ import { configureDriveRole } from "../src/db/role.ts";
 import { createStorage } from "../src/adapters/storage.ts";
 import { createDrive } from "../src/services/drive.ts";
 import { buildServer } from "../src/server.ts";
+import {
+  createApiTokens,
+  MAX_ACTIVE_TOKENS,
+} from "../src/services/api-tokens.ts";
 import { createComposeNetworks } from "../../../test-support/compose-networks.js";
 import type { SessionVerifier } from "../src/domain/session.ts";
 import type { AccountDirectory } from "../src/domain/accounts.ts";
@@ -1776,6 +1780,208 @@ it("does not open storage if the client disconnects during ZIP validation", asyn
   } finally {
     releaseValidation();
     get.mockRestore();
+    await server.close();
+  }
+});
+
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+it("authenticates personal API tokens for their enabled owner only", async () => {
+  let clock = new Date("2026-11-22T12:00:00Z");
+  const tokens = createApiTokens(db, directory, () => clock);
+  const origin = "https://drive.example.test";
+  const server = buildServer(
+    drive,
+    storage,
+    sessions,
+    undefined,
+    [origin],
+    undefined,
+    undefined,
+    tokens,
+  );
+  const Created = z.object({
+    id: z.string(),
+    name: z.string(),
+    token: z.string(),
+    expiresAt: z.string().nullable(),
+  });
+  const folder = (headers: Record<string, string>, name: string) =>
+    server.inject({
+      method: "POST",
+      url: "/v1/command",
+      headers: { "content-type": "application/json", ...headers },
+      payload: { action: "folder", name, parentId: null },
+    });
+  try {
+    // A web session creates a token; it is returned once and stored hashed.
+    const response = await server.inject({
+      method: "POST",
+      url: "/v1/tokens",
+      headers: { origin, cookie: "user=a", "content-type": "application/json" },
+      payload: { name: "agent" },
+    });
+    expect(response.statusCode).toBe(200);
+    const created = Created.parse(response.json());
+    expect(created.token).toMatch(/^esd_[A-Za-z0-9_-]{43}$/);
+    expect(created.expiresAt).toBeNull();
+    const stored = await db.apiToken.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(stored.tokenHash).not.toContain(created.token);
+    expect(stored.tokenHash).toBe(
+      createHash("sha256").update(created.token).digest("hex"),
+    );
+    const listed = await server.inject({
+      url: "/v1/tokens",
+      headers: { cookie: "user=a" },
+    });
+    expect(listed.json()).toEqual({
+      tokens: [
+        {
+          id: created.id,
+          name: "agent",
+          createdAt: clock.toISOString(),
+          lastUsedAt: null,
+          expiresAt: null,
+        },
+      ],
+    });
+
+    // The token acts for its owner without an Origin header.
+    const made = await folder(bearer(created.token), "from-api");
+    expect(made.statusCode).toBe(200);
+    const entry = z
+      .object({ id: z.string(), ownerId: z.string() })
+      .parse(made.json());
+    expect(entry.ownerId).toBe("a");
+    expect(
+      (
+        await db.apiToken.findUniqueOrThrow({ where: { id: created.id } })
+      ).lastUsedAt?.toISOString(),
+    ).toBe(clock.toISOString());
+    const preview = await server.inject({
+      url: `/v1/preview/${entry.id}`,
+      headers: bearer(created.token),
+    });
+    expect(preview.statusCode).toBe(404);
+
+    // A token cannot manage tokens, nor be combined with a session.
+    const managing = await Promise.all(
+      [
+        { method: "GET" as const, url: "/v1/tokens" },
+        { method: "POST" as const, url: "/v1/tokens", payload: { name: "x" } },
+        { method: "DELETE" as const, url: `/v1/tokens/${created.id}` },
+      ].map((request) =>
+        server.inject({
+          ...request,
+          headers: {
+            ...bearer(created.token),
+            ...(request.payload === undefined
+              ? {}
+              : { "content-type": "application/json" }),
+          },
+        }),
+      ),
+    );
+    expect(managing.map((r) => r.statusCode)).toEqual([403, 403, 403]);
+    expect(
+      (
+        await folder(
+          { ...bearer(created.token), cookie: "user=a", origin },
+          "x",
+        )
+      ).statusCode,
+    ).toBe(400);
+    const refusedTokens = await Promise.all(
+      [
+        "Bearer esd_" + "A".repeat(43),
+        "Bearer nonsense",
+        `Basic ${created.token}`,
+        `Bearer ${created.token} extra`,
+      ].map((authorization) => folder({ authorization }, "x")),
+    );
+    expect(refusedTokens.map((r) => r.statusCode)).toEqual([
+      401, 401, 401, 401,
+    ]);
+
+    // The owner's account is checked on every use.
+    directoryState.down = true;
+    try {
+      expect((await folder(bearer(created.token), "x")).statusCode).toBe(503);
+    } finally {
+      directoryState.down = false;
+    }
+    const carol = await tokens.issue("c", "carol", null);
+    accounts.delete("c");
+    try {
+      expect((await folder(bearer(carol.token), "x")).statusCode).toBe(401);
+    } finally {
+      accounts.set("c", "carol@example.test");
+    }
+    expect((await folder(bearer(carol.token), "carol-api")).statusCode).toBe(
+      200,
+    );
+
+    // Another user cannot revoke it; its owner can, and it stops at once.
+    expect(
+      (
+        await server.inject({
+          method: "DELETE",
+          url: `/v1/tokens/${created.id}`,
+          headers: { origin, cookie: "user=b" },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await server.inject({
+          method: "DELETE",
+          url: `/v1/tokens/${created.id}`,
+          headers: { origin, cookie: "user=a" },
+        })
+      ).json(),
+    ).toEqual({ revoked: true });
+    expect((await folder(bearer(created.token), "x")).statusCode).toBe(401);
+    expect(
+      (
+        await server.inject({
+          url: "/v1/tokens",
+          headers: { cookie: "user=a" },
+        })
+      ).json(),
+    ).toEqual({ tokens: [] });
+
+    // Expiry is enforced and must be in the future.
+    await expect(
+      tokens.issue("a", "past", new Date(clock.getTime() - 1)),
+    ).rejects.toThrow("The expiry must be in the future");
+    const brief = await tokens.issue(
+      "a",
+      "brief",
+      new Date(clock.getTime() + 60_000),
+    );
+    expect((await folder(bearer(brief.token), "brief")).statusCode).toBe(200);
+    clock = new Date(clock.getTime() + 60_000);
+    expect((await folder(bearer(brief.token), "x")).statusCode).toBe(401);
+
+    // Active tokens are bounded per user.
+    await Promise.all(
+      Array.from({ length: MAX_ACTIVE_TOKENS }, (_, index) =>
+        tokens.issue("b", `t${index}`, null),
+      ),
+    );
+    const refused = await server.inject({
+      method: "POST",
+      url: "/v1/tokens",
+      headers: {
+        origin,
+        cookie: "user=b",
+        "content-type": "application/json",
+      },
+      payload: { name: "one too many" },
+    });
+    expect(refused.statusCode).toBe(409);
+  } finally {
     await server.close();
   }
 });

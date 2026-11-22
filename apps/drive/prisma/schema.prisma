@@ -53,3 +53,16 @@ model PublicLink {
   revokedAt DateTime?
   @@index([entryId])
 }
+
+// Personal API tokens. Only a SHA-256 hash of each token is stored.
+model ApiToken {
+  id         String    @id
+  userId     String
+  name       String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  @@index([userId])
+}

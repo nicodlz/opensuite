@@ -2,12 +2,14 @@ import type { ReadinessService } from "@opensuite/core/services/readiness";
 import { OpenAPIHandler } from "@orpc/openapi/fastify";
 import { ORPCError } from "@orpc/server";
 import Fastify, { LogController } from "fastify";
+import type { IncomingHttpHeaders } from "node:http";
 import { Readable } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Storage } from "./adapters/storage.ts";
 import type { SessionVerifier } from "./domain/session.ts";
 import type { DriveService } from "./services/drive.ts";
+import type { ApiTokenService } from "./services/api-tokens.ts";
 import { registerZip } from "./routes/zip.ts";
 import { zipStream } from "./adapters/zip-stream.ts";
 import type { ZipItem, ZipLimits } from "./services/download-zip.ts";
@@ -32,6 +34,7 @@ export const buildServer = (
   trustedOrigins?: readonly string[],
   internalToken?: string,
   zipLimits: ZipLimits = { maxEntries: 10_000, maxBytes: 10_000_000_000 },
+  tokens?: ApiTokenService,
 ) => {
   const app = Fastify({
     logger: true,
@@ -43,9 +46,15 @@ export const buildServer = (
   });
   // Session cookies are SameSite=Lax, which does not separate sibling
   // subdomains. Refuse writes whose Origin is not an application origin.
+  // A request without cookies that carries an Authorization header can only
+  // act through an API token, which a browser never attaches on its own.
   app.addHook("onRequest", async (request, reply) => {
     if (
       trustedOrigins !== undefined &&
+      !(
+        request.headers.authorization !== undefined &&
+        request.headers.cookie === undefined
+      ) &&
       request.method !== "GET" &&
       request.method !== "HEAD" &&
       !trustedOrigins.includes(request.headers.origin ?? "")
@@ -67,15 +76,36 @@ export const buildServer = (
     done();
   });
   const handler = new OpenAPIHandler<Context>(router);
-  const identity = async (cookie: string | undefined) => {
+  const authenticate = async (
+    headers: IncomingHttpHeaders,
+  ): Promise<Pick<Context, "userId" | "via">> => {
+    const { authorization, cookie } = headers;
+    if (authorization !== undefined) {
+      if (cookie !== undefined)
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Use either a session or an API token",
+        });
+      const token = /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
+      if (token === undefined || tokens === undefined)
+        throw new ORPCError("UNAUTHORIZED");
+      const result = await tokens.verify(token);
+      if (result.status === "unavailable")
+        throw new ORPCError("SERVICE_UNAVAILABLE", {
+          message: "Account service unavailable",
+        });
+      if (result.status === "invalid") throw new ORPCError("UNAUTHORIZED");
+      return { userId: result.userId, via: "token" };
+    }
     const result = await sessions.verify(cookie);
     if (result.isErr())
       throw new ORPCError("SERVICE_UNAVAILABLE", {
         message: "Session service unavailable",
       });
     if (result.value === null) throw new ORPCError("UNAUTHORIZED");
-    return result.value;
+    return { userId: result.value, via: "session" };
   };
+  const identity = async (headers: IncomingHttpHeaders) =>
+    (await authenticate(headers)).userId;
   app.get("/health", () => ({ status: "ok" }));
   app.get("/internal/usage/:userId", async (request, reply) => {
     const supplied = request.headers.authorization ?? "";
@@ -108,10 +138,7 @@ export const buildServer = (
     const { text } = z
       .object({ text: z.string().optional() })
       .parse(request.query);
-    const entry = await drive.file(
-      await identity(request.headers.cookie),
-      params.id,
-    );
+    const entry = await drive.file(await identity(request.headers), params.id);
     if (entry.objectKey === null || entry.contentType === null)
       throw new ORPCError("NOT_FOUND");
     if (
@@ -142,7 +169,7 @@ export const buildServer = (
           text === undefined && entry.contentType.startsWith("image/")
             ? "private, max-age=300"
             : "private, no-store",
-        vary: "Cookie",
+        vary: "Cookie, Authorization",
       })
       .send(Readable.from(object.Body.transformToWebStream()));
   });
@@ -172,9 +199,14 @@ export const buildServer = (
   app.all("/*", async (request, reply) => {
     if (request.headers["sec-fetch-site"] === "cross-site")
       return reply.code(403).send({ code: "FORBIDDEN" });
-    const userId = await identity(request.headers.cookie);
+    const { userId, via } = await authenticate(request.headers);
     const { matched } = await handler.handle(request, reply, {
-      context: { userId, drive },
+      context: {
+        userId,
+        via,
+        drive,
+        ...(tokens === undefined ? {} : { tokens }),
+      },
     });
     if (!matched) return reply.code(404).send({ code: "NOT_FOUND" });
     return reply;
