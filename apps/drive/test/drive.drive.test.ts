@@ -1799,12 +1799,6 @@ it("authenticates personal API tokens for their enabled owner only", async () =>
     undefined,
     tokens,
   );
-  const Created = z.object({
-    id: z.string(),
-    name: z.string(),
-    token: z.string(),
-    expiresAt: z.string().nullable(),
-  });
   const folder = (headers: Record<string, string>, name: string) =>
     server.inject({
       method: "POST",
@@ -1813,15 +1807,16 @@ it("authenticates personal API tokens for their enabled owner only", async () =>
       payload: { action: "folder", name, parentId: null },
     });
   try {
-    // A web session creates a token; it is returned once and stored hashed.
-    const response = await server.inject({
+    // Sessions cannot create tokens; an operator issues them. A token is
+    // returned once and stored hashed.
+    const viaSession = await server.inject({
       method: "POST",
       url: "/v1/tokens",
       headers: { origin, cookie: "user=a", "content-type": "application/json" },
       payload: { name: "agent" },
     });
-    expect(response.statusCode).toBe(200);
-    const created = Created.parse(response.json());
+    expect(viaSession.statusCode).toBe(404);
+    const created = await tokens.issue("a", "agent", null);
     expect(created.token).toMatch(/^esd_[A-Za-z0-9_-]{43}$/);
     expect(created.expiresAt).toBeNull();
     const stored = await db.apiToken.findUniqueOrThrow({
@@ -1847,8 +1842,12 @@ it("authenticates personal API tokens for their enabled owner only", async () =>
       ],
     });
 
-    // The token acts for its owner without an Origin header.
-    const made = await folder(bearer(created.token), "from-api");
+    // The token acts for its owner without an Origin header; the scheme is
+    // case-insensitive.
+    const made = await folder(
+      { authorization: `bearer ${created.token}` },
+      "from-api",
+    );
     expect(made.statusCode).toBe(200);
     const entry = z
       .object({ id: z.string(), ownerId: z.string() })
@@ -1869,21 +1868,12 @@ it("authenticates personal API tokens for their enabled owner only", async () =>
     const managing = await Promise.all(
       [
         { method: "GET" as const, url: "/v1/tokens" },
-        { method: "POST" as const, url: "/v1/tokens", payload: { name: "x" } },
         { method: "DELETE" as const, url: `/v1/tokens/${created.id}` },
       ].map((request) =>
-        server.inject({
-          ...request,
-          headers: {
-            ...bearer(created.token),
-            ...(request.payload === undefined
-              ? {}
-              : { "content-type": "application/json" }),
-          },
-        }),
+        server.inject({ ...request, headers: bearer(created.token) }),
       ),
     );
-    expect(managing.map((r) => r.statusCode)).toEqual([403, 403, 403]);
+    expect(managing.map((r) => r.statusCode)).toEqual([403, 403]);
     expect(
       (
         await folder(
@@ -1964,23 +1954,18 @@ it("authenticates personal API tokens for their enabled owner only", async () =>
     clock = new Date(clock.getTime() + 60_000);
     expect((await folder(bearer(brief.token), "x")).statusCode).toBe(401);
 
-    // Active tokens are bounded per user.
-    await Promise.all(
-      Array.from({ length: MAX_ACTIVE_TOKENS }, (_, index) =>
+    // Active tokens are bounded per user, even when issued concurrently.
+    const issued = await Promise.allSettled(
+      Array.from({ length: MAX_ACTIVE_TOKENS + 3 }, (_, index) =>
         tokens.issue("b", `t${index}`, null),
       ),
     );
-    const refused = await server.inject({
-      method: "POST",
-      url: "/v1/tokens",
-      headers: {
-        origin,
-        cookie: "user=b",
-        "content-type": "application/json",
-      },
-      payload: { name: "one too many" },
-    });
-    expect(refused.statusCode).toBe(409);
+    expect(issued.filter((r) => r.status === "fulfilled")).toHaveLength(
+      MAX_ACTIVE_TOKENS,
+    );
+    expect(await db.apiToken.count({ where: { userId: "b" } })).toBe(
+      MAX_ACTIVE_TOKENS,
+    );
   } finally {
     await server.close();
   }

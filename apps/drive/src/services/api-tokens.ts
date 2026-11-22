@@ -53,22 +53,26 @@ export const createApiTokens = (
         throw new ORPCError("BAD_REQUEST", {
           message: "The expiry must be in the future",
         });
-      const count = await db.apiToken.count({ where: active(userId) });
-      if (count >= MAX_ACTIVE_TOKENS)
-        throw new ORPCError("TOO_MANY_TOKENS", {
-          status: 409,
-          message: "Too many active tokens",
-        });
       const token = PREFIX + randomBytes(32).toString("base64url");
-      const row = await db.apiToken.create({
-        data: {
-          id: randomUUID(),
-          userId,
-          name,
-          tokenHash: hash(token),
-          createdAt: now(),
-          expiresAt,
-        },
+      // The per-user lock makes the active-token bound exact.
+      const row = await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`api-token:${userId}`}, 0))`;
+        const count = await tx.apiToken.count({ where: active(userId) });
+        if (count >= MAX_ACTIVE_TOKENS)
+          throw new ORPCError("TOO_MANY_TOKENS", {
+            status: 409,
+            message: "Too many active tokens",
+          });
+        return tx.apiToken.create({
+          data: {
+            id: randomUUID(),
+            userId,
+            name,
+            tokenHash: hash(token),
+            createdAt: now(),
+            expiresAt,
+          },
+        });
       });
       return { ...view(row), token };
     },

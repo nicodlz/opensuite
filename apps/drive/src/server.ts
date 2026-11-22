@@ -85,7 +85,7 @@ export const buildServer = (
         throw new ORPCError("BAD_REQUEST", {
           message: "Use either a session or an API token",
         });
-      const token = /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
+      const token = /^Bearer ([^\s]+)$/i.exec(authorization)?.[1];
       if (token === undefined || tokens === undefined)
         throw new ORPCError("UNAUTHORIZED");
       const result = await tokens.verify(token);

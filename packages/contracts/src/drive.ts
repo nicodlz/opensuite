@@ -134,15 +134,14 @@ export const DriveOutputSchema = z.union([
 ]);
 export type DriveOutput = z.infer<typeof DriveOutputSchema>;
 // Personal API tokens let scripts and agents call the Drive API with
-// `Authorization: Bearer <token>`. Tokens are managed with a web session only.
-const tokenName = z
+// `Authorization: Bearer <token>`. An operator issues them; a web session can
+// list and revoke them, a token never can.
+export const DriveApiTokenNameSchema = z
   .string()
   .trim()
   .min(1)
   .max(100)
-  .refine(
-    (s) => s.isWellFormed() && !s.split("").some((c) => c.charCodeAt(0) < 32),
-  );
+  .refine((s) => s.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(s));
 export const DriveApiTokenSchema = z.object({
   id,
   name: z.string(),
@@ -150,10 +149,6 @@ export const DriveApiTokenSchema = z.object({
   lastUsedAt: z.string().nullable(),
   // Null for a token without expiry.
   expiresAt: z.string().nullable(),
-});
-export const DriveApiTokenCreateSchema = z.object({
-  name: tokenName,
-  expiresAt: z.iso.datetime({ offset: true }).nullable().default(null),
 });
 export type DriveApiToken = z.infer<typeof DriveApiTokenSchema>;
 export const driveContract = {
@@ -166,18 +161,6 @@ export const driveContract = {
         tags: ["drive"],
       })
       .output(z.object({ tokens: z.array(DriveApiTokenSchema) })),
-    create: oc
-      .errors({
-        TOO_MANY_TOKENS: { status: 409, message: "Too many active tokens" },
-      })
-      .route({
-        method: "POST",
-        path: "/v1/tokens",
-        summary: "Create a personal API token; the token is shown once",
-        tags: ["drive"],
-      })
-      .input(DriveApiTokenCreateSchema)
-      .output(DriveApiTokenSchema.extend({ token: z.string() })),
     revoke: oc
       .route({
         method: "DELETE",
