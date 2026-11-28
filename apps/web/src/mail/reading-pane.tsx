@@ -253,7 +253,7 @@ function MessageView({
           <button
             type="button"
             className="tool-button"
-            aria-label={`Répondre à ${sender}`}
+            aria-label="Répondre à ce message"
             title="Répondre (R)"
             onClick={() => onReply(message, "reply")}
           >
@@ -262,7 +262,7 @@ function MessageView({
           <button
             type="button"
             className="tool-button message-forward"
-            aria-label={`Transférer le message de ${sender}`}
+            aria-label="Transférer ce message"
             title="Transférer (F)"
             onClick={() => onReply(message, "forward")}
           >
