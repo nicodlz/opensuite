@@ -133,7 +133,44 @@ export const DriveOutputSchema = z.union([
   }),
 ]);
 export type DriveOutput = z.infer<typeof DriveOutputSchema>;
+// Personal API tokens let scripts and agents call the Drive API with
+// `Authorization: Bearer <token>`. An operator issues them; a web session can
+// list and revoke them, a token never can.
+export const DriveApiTokenNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .refine((s) => s.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(s));
+export const DriveApiTokenSchema = z.object({
+  id,
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  // Null for a token without expiry.
+  expiresAt: z.string().nullable(),
+});
+export type DriveApiToken = z.infer<typeof DriveApiTokenSchema>;
 export const driveContract = {
+  tokens: {
+    list: oc
+      .route({
+        method: "GET",
+        path: "/v1/tokens",
+        summary: "List personal API tokens",
+        tags: ["drive"],
+      })
+      .output(z.object({ tokens: z.array(DriveApiTokenSchema) })),
+    revoke: oc
+      .route({
+        method: "DELETE",
+        path: "/v1/tokens/{id}",
+        summary: "Revoke a personal API token",
+        tags: ["drive"],
+      })
+      .input(z.object({ id }))
+      .output(z.object({ revoked: z.literal(true) })),
+  },
   command: oc
     .errors({
       NO_PLAN: { status: 403, message: "No active plan" },

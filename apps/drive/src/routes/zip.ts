@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import type { FastifyInstance } from "fastify";
+import type { IncomingHttpHeaders } from "node:http";
 import type { Readable } from "node:stream";
 import { z } from "zod";
 import type { DriveService } from "../services/drive.ts";
@@ -8,7 +9,7 @@ import type { ZipItem, ZipLimits } from "../services/download-zip.ts";
 export function registerZip(
   app: FastifyInstance,
   drive: DriveService,
-  identity: (cookie: string | undefined) => Promise<string>,
+  identity: (headers: IncomingHttpHeaders) => Promise<string>,
   zipLimits: ZipLimits,
   streamZip: (items: ZipItem[]) => Readable,
 ) {
@@ -34,7 +35,7 @@ export function registerZip(
         .max(100)
         .parse(parsed);
       const items = await drive.prepareZip(
-        await identity(request.headers.cookie),
+        await identity(request.headers),
         selected,
         zipLimits,
       );

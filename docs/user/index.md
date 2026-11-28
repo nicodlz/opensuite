@@ -52,6 +52,8 @@ Use **Share** on an item and enter the sign-in email address of another account 
 
 In the share dialog, create a public link with an expiry, then use **Copy** next to it. Anyone with an unexpired link can download the file. Revocation is checked on public requests, but an already issued signed download URL can remain valid for up to five minutes. Links created before this version, or before the server's internal token was rotated, keep working until they expire or are revoked, but cannot be copied again. Avoid sharing links publicly unless intended.
 
+Scripts and agents can use Drive with a personal API token instead of a browser session; see [Drive API tokens](drive-api.md).
+
 Quota is enforced per owner, including trashed files and unexpired upload reservations, but the current interface cannot display usage or the limit. If an upload fails because of quota, ask your administrator; deleting unneeded items or expired reservations can free space. The default configured quota is 10,000,000,000 bytes per owner, and an operator may set a different limit. Large files are also subject to the object storage provider's limits, and multipart uploads must finish within 24 hours.
 
 ## IMAP and SMTP clients

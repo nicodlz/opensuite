@@ -9,7 +9,8 @@
     "postinstall": "prisma generate",
     "dev": "node --watch src/main.ts",
     "migrate": "node src/db/migrate.ts",
-    "reconcile": "node src/reconcile.ts"
+    "reconcile": "node src/reconcile.ts",
+    "api-token": "node src/api-token.ts"
   },
   "devDependencies": {
     "@opensuite/typescript-config": "workspace:*",
