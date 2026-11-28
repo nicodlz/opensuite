@@ -97,6 +97,15 @@ beforeAll(async () => {
         { id: "bob", email: "bob@example.test", name: "Bob" },
       ],
     });
+    // Push delivery requires a live session for session-bound subscriptions.
+    await db.session.createMany({
+      data: ["alice", "bob"].map((user) => ({
+        id: `session-${user}`,
+        token: `token-${user}`,
+        userId: user,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })),
+    });
     await db.mailboxLink.createMany({
       data: ["alice", "bob"].map((userId) => ({
         userId,
