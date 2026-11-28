@@ -125,6 +125,11 @@ const ContactsPage = lazy(() =>
 const contactsClient = import.meta.env.DEV
   ? (await import("./dev-data/contacts.ts")).fakeContactsClient
   : liveContactsClient();
+const MailSettingsPage = lazy(() =>
+  import("./mail/settings/settings-page.tsx").then((module) => ({
+    default: module.MailSettingsPage,
+  })),
+);
 const DomainsPage = lazy(() =>
   import("./domains/domains-page.tsx").then((module) => ({
     default: module.DomainsPage,
@@ -309,6 +314,31 @@ const mailRoute = createRoute({
     </Protected>
   ),
 });
+const mailSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/mail/settings",
+  component: () => (
+    <Protected>
+      <Lazy>
+        <MailSettingsPage />
+      </Lazy>
+    </Protected>
+  ),
+});
+const mailSettingsSectionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/mail/settings/$section",
+  component: function MailSettingsSection() {
+    const { section } = mailSettingsSectionRoute.useParams();
+    return (
+      <Protected>
+        <Lazy>
+          <MailSettingsPage section={section} />
+        </Lazy>
+      </Protected>
+    );
+  },
+});
 const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/calendar",
@@ -436,6 +466,8 @@ const router = createRouter({
     subscribeRoute,
     welcomeRoute,
     mailRoute,
+    mailSettingsRoute,
+    mailSettingsSectionRoute,
     calendarRoute,
     contactsRoute,
     driveRoute,
