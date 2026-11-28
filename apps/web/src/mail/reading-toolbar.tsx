@@ -36,26 +36,25 @@ function ToolButton({
   );
 }
 
-/** Folders a conversation can move to: system folders other than its own. */
-function MoveMenu({
+/** Folders a conversation can move to, other than its current folder. */
+export function MoveMenu({
   folder,
   mailboxes,
   onAction,
+  label = "Move to folder",
 }: {
   folder: Mailbox | undefined;
   mailboxes: Mailbox[];
   onAction: (change: MailAction) => void;
+  label?: string;
 }) {
   const targets = mailboxes.filter(
-    (item) =>
-      item.role !== "custom" &&
-      item.role !== "drafts" &&
-      item.id !== folder?.id,
+    (item) => item.role !== "drafts" && item.id !== folder?.id,
   );
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <ToolButton icon="move" label="Move to folder" />
+        <ToolButton icon="move" label={label} disabled={targets.length === 0} />
       </DropdownTrigger>
       <DropdownContent>
         <div className="menu-label">Move to</div>
@@ -74,8 +73,7 @@ function MoveMenu({
 }
 
 /**
- * Labels are the account's custom mailboxes. The mail contract can list and
- * apply them but has no procedure to create one, so there is no "New label".
+ * Labels correspond to the account's custom mailboxes.
  */
 function LabelMenu({
   mailboxes,

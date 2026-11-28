@@ -182,6 +182,7 @@ it("reports a partially accepted import rather than hiding created contacts", as
   const { ok } = await import("neverthrow");
   const origin = "https://mail.example.test";
   let sets = 0;
+  let submitted: unknown;
   const fake: typeof fetch = (_url, init) => {
     if (init?.method !== "POST")
       return Promise.resolve(
@@ -238,7 +239,10 @@ it("reports a partially accepted import rather than hiding created contacts", as
         notCreated: { item1: { type: "invalidProperties" } },
       },
     };
-    if (method === "ContactCard/set") sets++;
+    if (method === "ContactCard/set") {
+      sets++;
+      submitted = data.methodCalls[0]?.[1];
+    }
     return Promise.resolve(
       Response.json({
         methodResponses: [[method, replies[method ?? ""], "0"]],
@@ -265,7 +269,15 @@ it("reports a partially accepted import rather than hiding created contacts", as
   const result = await service.import(
     { id: "alice", email: "alice@example.test", role: "user" },
     "default",
-    { bookId: "book", state: "s", vcard: testCard("one") + testCard("two") },
+    {
+      bookId: "book",
+      state: "s",
+      vcard:
+        testCard("one").replace(
+          "END:VCARD",
+          "TEL;TYPE=cell:+33123456789\nEND:VCARD",
+        ) + testCard("two"),
+    },
   );
   expect(result.isOk()).toBe(true);
   expect(result.isOk() ? result.value : undefined).toEqual({
@@ -274,6 +286,13 @@ it("reports a partially accepted import rather than hiding created contacts", as
     failed: [{ index: 1, reason: "invalidProperties" }],
   });
   expect(sets).toBe(1);
+  expect(submitted).toMatchObject({
+    create: {
+      item0: {
+        phones: { p0: { number: "+33123456789", features: { mobile: true } } },
+      },
+    },
+  });
 });
 
 it("does not synthesize recent recipients when the sent-mail source fails", async () => {
@@ -354,4 +373,227 @@ it("does not synthesize recent recipients when the sent-mail source fails", asyn
     { query: "a", limit: 10 },
   );
   expect(result.isErr() && result.error.kind).toBe("unavailable");
+});
+
+it("round trips multiple typed phone numbers and preserves existing metadata on edits", () => {
+  const source =
+    "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Zoë\r\nTEL;TYPE=home,cell:+33123456789\r\nTEL;TYPE=work,voice:+442012345678\r\nEND:VCARD\r\n";
+  const parsed = parseCards(source)[0];
+  expect(parsed?.contact).toEqual({
+    name: "Zoë",
+    emails: [],
+    phones: [
+      {
+        number: "+33123456789",
+        contexts: { private: true },
+        features: { mobile: true },
+      },
+      {
+        number: "+442012345678",
+        contexts: { work: true },
+        features: { voice: true },
+      },
+    ],
+  });
+  expect(parsed?.warnings).toEqual([]);
+  if (!parsed?.contact) throw new Error("Expected contact");
+  expect(parseCards(serializeCards([parsed.contact]))[0]?.contact).toEqual(
+    parsed.contact,
+  );
+  const card = {
+    id: "x",
+    addressBookIds: { b: true },
+    name: { full: "Zoë" },
+    phones: {
+      a: {
+        number: "+33123456789",
+        contexts: { private: true as const },
+        features: { mobile: true as const },
+        pref: 1,
+      },
+      b: { number: "+442012345678", contexts: { work: true as const } },
+    },
+    notes: { n: { note: "keep" } },
+  };
+  expect(contactVcardCodec.patch(card, { name: "Zoë", emails: [] })).toEqual({
+    "name/full": "Zoë",
+  });
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "Zoë",
+      emails: [],
+      phones: [
+        {
+          number: "+33123456789",
+          contexts: { work: true },
+          features: { mobile: true },
+        },
+      ],
+    }),
+  ).toEqual({
+    "name/full": "Zoë",
+    "phones/a/contexts": { work: true },
+    "phones/b": null,
+  });
+  expect(contactVcardCodec.warnings(card).join(" ")).toContain(
+    "phone metadata",
+  );
+});
+
+it("reports unsupported telephone parameters and types", () => {
+  const parsed = parseCards(
+    "BEGIN:VCARD\nVERSION:4.0\nFN:X\nTEL;TYPE=custom;PREF=1:+123\nEND:VCARD\n",
+  )[0];
+  expect(parsed?.warnings).toContain("TEL type custom is not retained");
+  expect(parsed?.warnings).toContain("Parameters on TEL are not retained");
+});
+
+it("exports prototype-named types as strings and warns about unsupported types", () => {
+  const card = {
+    id: "x",
+    addressBookIds: { b: true },
+    phones: {
+      p: {
+        number: "+123",
+        contexts: { constructor: true as const },
+        features: { toString: true as const },
+      },
+    },
+  };
+  const text = serializeCards([contactVcardCodec.content(card)]);
+  expect(text).toContain("constructor");
+  expect(text).toContain("toString");
+  expect(contactVcardCodec.warnings(card)).toContain(
+    "x: phone metadata not retained",
+  );
+  expect(parseCards(text)[0]?.warnings.length).toBeGreaterThan(0);
+});
+
+it("preserves phone metadata across number edits and rejects ambiguous edits", () => {
+  const card = {
+    id: "x",
+    addressBookIds: { b: true },
+    phones: {
+      "a/b": { number: "+1", pref: 1, label: "keep" },
+      b: { number: "+2", pref: 2 },
+    },
+  };
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [
+        { id: "a/b", number: "+3" },
+        { id: "b", number: "+4" },
+      ],
+    }),
+  ).toEqual({
+    name: { full: "X" },
+    "phones/a~1b/number": "+3",
+    "phones/b/number": "+4",
+  });
+  expect(() =>
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ number: "+3" }, { number: "+4" }],
+    }),
+  ).toThrow("Invalid or ambiguous phone update");
+  expect(() =>
+    contactVcardCodec.patch(
+      { ...card, phones: { "a/b": card.phones["a/b"] } },
+      {
+        name: "X",
+        emails: [],
+        phones: [{ number: "+3" }],
+      },
+    ),
+  ).toThrow("Invalid or ambiguous phone update");
+  expect(() =>
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ id: "b", number: "+2" }, { number: "+3" }],
+    }),
+  ).toThrow("Invalid or ambiguous phone update");
+});
+
+it("preserves omitted phone types while allowing explicit changes", () => {
+  const card = {
+    id: "x",
+    addressBookIds: { b: true },
+    name: { full: "X" },
+    phones: {
+      a: {
+        number: "+1",
+        contexts: { private: true as const },
+        features: { mobile: true as const },
+        pref: 1,
+      },
+    },
+  };
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ id: "a", number: "+2" }],
+    }),
+  ).toEqual({ "name/full": "X", "phones/a/number": "+2" });
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ number: "+1" }],
+    }),
+  ).toEqual({ "name/full": "X" });
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ id: "a", number: "+1", contexts: {} }],
+    }),
+  ).toEqual({ "name/full": "X", "phones/a/contexts": {} });
+});
+
+it("rejects indistinguishable duplicate phone numbers without IDs", () => {
+  const card = {
+    id: "c",
+    addressBookIds: { b: true },
+    phones: {
+      a: { number: "+1", label: "private" },
+      b: { number: "+1", label: "work" },
+    },
+  };
+  expect(() =>
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [{ number: "+1" }],
+    }),
+  ).toThrow("Invalid or ambiguous phone update");
+  const single = { ...card, phones: { b: card.phones.b } };
+  expect(() =>
+    contactVcardCodec.patch(single, {
+      name: "X",
+      emails: [],
+      phones: [{ number: "+1" }, { number: "+1" }],
+    }),
+  ).toThrow("Invalid or ambiguous phone update");
+  expect(
+    contactVcardCodec.patch(single, {
+      name: "X",
+      emails: [],
+      phones: [{ id: "b", number: "+1" }, { number: "+1" }],
+    }),
+  ).toEqual({ name: { full: "X" }, "phones/opensuite1": { number: "+1" } });
+  expect(
+    contactVcardCodec.patch(card, {
+      name: "X",
+      emails: [],
+      phones: [
+        { id: "b", number: "+2" },
+        { id: "a", number: "+1" },
+      ],
+    }),
+  ).toEqual({ name: { full: "X" }, "phones/b/number": "+2" });
 });

@@ -3,21 +3,35 @@ import { z } from "zod";
 import { IdSchema } from "./mail.ts";
 
 const contactEmail = z.email({ pattern: z.regexes.unicodeEmail }).max(320);
+export const ContactPhoneSchema = z.object({
+  id: IdSchema.optional(),
+  number: z.string(),
+  contexts: z.record(z.string(), z.literal(true)).optional(),
+  features: z.record(z.string(), z.literal(true)).optional(),
+});
+const PhoneSchema = ContactPhoneSchema.extend({
+  number: z.string().min(1).max(1000),
+  contexts: z.record(z.string().min(1).max(100), z.literal(true)).optional(),
+  features: z.record(z.string().min(1).max(100), z.literal(true)).optional(),
+});
 export const ContactContentSchema = z.object({
   name: z.string().trim().min(1).max(500),
   emails: z.array(contactEmail).max(1000),
+  phones: z.array(PhoneSchema).max(1000).optional(),
 });
 // Contacts can also be written by CardDAV clients with fields outside our
 // create/import limits. Return those values without treating them as an outage.
 export const ContactSchema = z.object({
   name: z.string(),
   emails: z.array(z.string()),
+  phones: z.array(ContactPhoneSchema).optional(),
   id: IdSchema,
   addressBookIds: z.array(IdSchema),
 });
 const ContactUpdateSchema = z.object({
   name: z.string().max(250_000),
   emails: z.array(contactEmail).max(1000),
+  phones: z.array(PhoneSchema).max(1000).optional(),
 });
 const account = z.object({ accountId: IdSchema });
 const state = z.string().min(1).max(256);
@@ -159,6 +173,12 @@ export type ContactRecord = {
     | null
     | undefined;
 } & Record<string, unknown>;
+/** The requested phone edits cannot safely be applied to the stored card. */
+export class ContactPhoneUpdateError extends Error {
+  constructor() {
+    super("Invalid or ambiguous phone update");
+  }
+}
 export interface ContactCodec {
   parse(input: string):
     | {

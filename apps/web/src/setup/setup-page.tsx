@@ -6,7 +6,7 @@ import outboundDoc from "../../../../docs/operations/outbound.md?url";
 import backupDoc from "../../../../docs/operations/backup.md?url";
 import developmentDoc from "../../../../docs/development.md?url";
 import { domainsClient } from "../domains/client.ts";
-import { accountId, mailClient } from "../mail/client.ts";
+import { useTestMessage } from "./test-message.ts";
 import { Button } from "../ui/button.tsx";
 import { meQuery, setupClient } from "./client.ts";
 import { dkimStatus, formatAge, stepStatuses } from "./model.ts";
@@ -145,34 +145,7 @@ export function SetupPage() {
       );
     },
   });
-  const send = useMutation({
-    mutationFn: async (recipient: string) => {
-      const draft = await mailClient.createDraft({
-        accountId,
-        draft: {
-          to: [{ email: recipient }],
-          cc: [],
-          bcc: [],
-          subject: "Esuno outbound test",
-          textBody: "This is a test message from Esuno setup.",
-          htmlBody: "<p>This is a test message from Esuno setup.</p>",
-          attachmentBlobIds: [],
-          references: [],
-        },
-      });
-      await mailClient.send({ accountId, draftId: draft.id });
-    },
-    onSuccess: () => {
-      setSent(true);
-      setMessage(
-        "Test message submitted to the mail queue. Confirm delivery separately.",
-      );
-    },
-    onError: () =>
-      setMessage(
-        "Test submission failed or its result is unknown. Check your drafts and queue before retrying.",
-      ),
-  });
+  const send = useTestMessage(setSent, setMessage);
   if (me.isPending)
     return (
       <div className="content-wrap">

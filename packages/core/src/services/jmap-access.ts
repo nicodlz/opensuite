@@ -57,6 +57,11 @@ export function value<T>(result: JmapResult<T>): T {
     return fail("not_found");
   if (
     (error.kind === "set" || error.kind === "method") &&
+    error.type === "forbidden"
+  )
+    return fail("forbidden");
+  if (
+    (error.kind === "set" || error.kind === "method") &&
     [
       "invalidProperties",
       "invalidArguments",

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 // IDs are opaque JMAP identifiers. A conversation ID corresponds to threadId.
 export const IdSchema = z.string().min(1);
+export const MailboxNameSchema = z.string().trim().min(1).max(255);
 export const AddressSchema = z.object({
   name: z.string().optional(),
   email: z.email(),
@@ -201,6 +202,10 @@ export const mailContract = {
     .route({ method: "POST", path: "/mail/mailboxes" })
     .input(AccountSchema)
     .output(z.object({ mailboxes: z.array(MailboxSchema) })),
+  createMailbox: procedure
+    .route({ method: "POST", path: "/mail/mailboxes/create" })
+    .input(AccountSchema.extend({ name: MailboxNameSchema }))
+    .output(z.object({ id: IdSchema })),
   threads: procedure
     .route({ method: "POST", path: "/mail/threads" })
     .input(
@@ -230,7 +235,11 @@ export const mailContract = {
         action: z.discriminatedUnion("type", [
           z.object({ type: z.literal("read"), value: z.boolean() }),
           z.object({ type: z.literal("star"), value: z.boolean() }),
-          z.object({ type: z.literal("move"), mailboxId: IdSchema }),
+          z.object({
+            type: z.literal("move"),
+            mailboxId: IdSchema,
+            fromMailboxId: IdSchema.optional(),
+          }),
           z.object({ type: z.literal("archive") }),
           z.object({ type: z.literal("trash") }),
           z.object({ type: z.literal("delete") }),
@@ -314,7 +323,7 @@ export type MailSearch = z.infer<typeof SearchSchema>;
 export type MailAction =
   | { type: "read"; value: boolean }
   | { type: "star"; value: boolean }
-  | { type: "move"; mailboxId: string }
+  | { type: "move"; mailboxId: string; fromMailboxId?: string | undefined }
   | { type: "archive" }
   | { type: "trash" }
   | { type: "delete" }

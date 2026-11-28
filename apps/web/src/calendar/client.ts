@@ -1,3 +1,9 @@
+import { useMemo } from "react";
+import { boundFetch } from "../auth/bound-fetch.ts";
+import {
+  useBoundSessionExpiry,
+  useSessionBinding,
+} from "../auth/session-boundary.tsx";
 import { calendarContract } from "@opensuite/contracts";
 import { createORPCClient } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -17,3 +23,22 @@ export const calendarClient: ContractRouterClient<typeof calendarContract> =
     ? (await import("../dev-data/calendar.ts")).fakeCalendarClient
     : productionClient;
 export const accountId = "default";
+
+/** Calendar choices made from Mail are bound to Mail's initiating session. */
+export function useBoundCalendarsClient() {
+  const binding = useSessionBinding();
+  const expire = useBoundSessionExpiry();
+  return useMemo<ContractRouterClient<typeof calendarContract>>(
+    () =>
+      import.meta.env.DEV
+        ? calendarClient
+        : createORPCClient(
+            new OpenAPILink(calendarContract, {
+              url: `${window.location.origin}/api/bound`,
+              headers: { "x-opensuite-session-binding": binding },
+              fetch: boundFetch(expire),
+            }),
+          ),
+    [binding, expire],
+  );
+}

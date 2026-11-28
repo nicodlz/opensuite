@@ -32,6 +32,7 @@ export const ProductOriginsSchema = z.object({
   mail: z.url().optional(),
   drive: z.url().optional(),
   calendar: z.url().optional(),
+  music: z.url().optional(),
   vault: z
     .url()
     .refine((value) => {

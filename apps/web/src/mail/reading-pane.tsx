@@ -3,20 +3,26 @@ import type { Message } from "@opensuite/contracts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Alias } from "../aliases/client.ts";
 import { aliasState } from "../aliases/model.ts";
-import { expireSession } from "../auth/components.tsx";
+import { useBoundSessionExpiry } from "../auth/session-boundary.tsx";
 import { Icon } from "../ui/icons.tsx";
-import { accountId, mailClient } from "./client.ts";
+import { accountId, useMailClient, useAttachmentFetch } from "./client.ts";
 import { InvitationCard } from "./invitation-card.tsx";
 import { mayHaveInvitation } from "./invitation-model.ts";
 import { formatDate, formatFullDate, initials } from "./model.ts";
 import { ReadingToolbar } from "./reading-toolbar.tsx";
 import { sanitizeEmail } from "./sanitize.ts";
 
-async function download(blobId: string, name: string) {
+async function download(
+  mailClient: ReturnType<typeof useMailClient>,
+  fetchAttachment: ReturnType<typeof useAttachmentFetch>,
+  expire: () => void,
+  blobId: string,
+  name: string,
+) {
   try {
     const { url } = await mailClient.download({ accountId, blobId });
-    const response = await fetch(url);
-    if (response.status === 401) expireSession();
+    const response = await fetchAttachment(url);
+    if (response.status === 401) expire();
     if (!response.ok) throw new Error("Download failed");
     const objectUrl = URL.createObjectURL(
       new Blob([await response.blob()], { type: "application/octet-stream" }),
@@ -52,13 +58,22 @@ function formatSize(bytes: number) {
 
 /** Loads inline CID images once per message, as same-origin blob URLs. */
 function useInlineImages(message: Message) {
-  const [images, setImages] = useState<Record<string, string>>({});
-  const parts = message.attachments.filter(
-    (part) => part.cid && /^image\/(png|jpeg|gif|webp)$/i.test(part.type),
+  const mailClient = useMailClient();
+  const fetchAttachment = useAttachmentFetch();
+  const expire = useBoundSessionExpiry();
+  const [loaded, setLoaded] = useState<{
+    parts: Message["attachments"];
+    images: Record<string, string>;
+  } | null>(null);
+  const parts = useMemo(
+    () =>
+      message.attachments.filter(
+        (part) => part.cid && /^image\/(png|jpeg|gif|webp)$/i.test(part.type),
+      ),
+    [message.attachments],
   );
-  const signature = parts.map((part) => `${part.blobId}:${part.cid}`).join();
   useEffect(() => {
-    if (!signature) return undefined;
+    if (!parts.length) return undefined;
     let cancelled = false;
     const urls: string[] = [];
     void Promise.all(
@@ -74,8 +89,8 @@ function useInlineImages(message: Message) {
             target.protocol !== "blob:"
           )
             return null;
-          const response = await fetch(target);
-          if (response.status === 401) expireSession();
+          const response = await fetchAttachment(target);
+          if (response.status === 401) expire();
           if (!response.ok) return null;
           const objectUrl = URL.createObjectURL(
             new Blob([await response.blob()], { type: part.type }),
@@ -95,19 +110,18 @@ function useInlineImages(message: Message) {
       }),
     ).then((entries) => {
       if (!cancelled)
-        setImages(
-          Object.fromEntries(entries.filter((entry) => entry !== null)),
-        );
+        setLoaded({
+          parts,
+          images: Object.fromEntries(entries.filter((entry) => entry !== null)),
+        });
       return undefined;
     });
     return () => {
       cancelled = true;
       for (const url of urls) URL.revokeObjectURL(url);
     };
-    // The signature captures every input that changes the loaded parts.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature]);
-  return images;
+  }, [parts, mailClient, fetchAttachment, expire]);
+  return loaded?.parts === parts ? loaded.images : {};
 }
 
 function MessageFrame({ title, srcDoc }: { title: string; srcDoc: string }) {
@@ -159,7 +173,6 @@ function MessageView({
   onToggle: () => void;
 }) {
   const [images, setImages] = useState(false);
-  const [attachmentError, setAttachmentError] = useState(false);
   const inlineImages = useInlineImages(message);
   const sender = message.from.name ?? message.from.email;
   const sanitized = useMemo(
@@ -242,6 +255,18 @@ function MessageView({
         title={`Message from ${sender}`}
         srcDoc={sanitized.srcDoc}
       />
+      <MessageAttachments message={message} />
+    </article>
+  );
+}
+
+function MessageAttachments({ message }: { message: Message }) {
+  const mailClient = useMailClient();
+  const fetchAttachment = useAttachmentFetch();
+  const expire = useBoundSessionExpiry();
+  const [attachmentError, setAttachmentError] = useState(false);
+  return (
+    <>
       {attachmentError && (
         <p role="alert" className="message-error">
           Could not download the attachment. Please try again.
@@ -254,9 +279,13 @@ function MessageView({
               <button
                 type="button"
                 onClick={() => {
-                  void download(attachment.blobId, attachment.name).then(
-                    (success) => setAttachmentError(!success),
-                  );
+                  void download(
+                    mailClient,
+                    fetchAttachment,
+                    expire,
+                    attachment.blobId,
+                    attachment.name,
+                  ).then((success) => setAttachmentError(!success));
                 }}
               >
                 <span className="attachment-icon" aria-hidden="true">
@@ -269,7 +298,7 @@ function MessageView({
           ))}
         </ul>
       )}
-    </article>
+    </>
   );
 }
 

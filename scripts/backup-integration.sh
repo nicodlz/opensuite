@@ -23,7 +23,7 @@ cleanup() {
   rc=$?
   trap - EXIT HUP INT TERM
   if [ "$rc" -ne 0 ]; then
-    for log_file in limited.log warning.log verify-failure.log prune-failure.log; do
+    for log_file in limited.log warning.log changes.log verify-failure.log prune-failure.log; do
       [ ! -f "$work/$log_file" ] || tail -40 "$work/$log_file" >&2
     done
   fi
@@ -42,7 +42,10 @@ cleanup() {
   if [ -n "$(docker ps -aq --filter "name=^/$object_store$")" ] || [ -n "$(docker network ls -q --filter "name=^${object_network}$")" ] || [ -n "$(docker volume ls -q --filter "name=^${object_volume}$")" ]; then
     echo 'cleanup: disposable object store resources remain' >&2; rc=1
   fi
-  rm -rf "$work"
+  docker run --rm --network none -v "$work:/cleanup" \
+    alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a \
+    sh -ec 'find /cleanup -mindepth 1 -delete' || rc=1
+  rmdir "$work" || rc=1
   exit "$rc"
 }
 trap cleanup EXIT
@@ -95,6 +98,7 @@ BACKUP_ACCESS_KEY_ID='fixture-access'
 BACKUP_SECRET_ACCESS_KEY='fixture-secret'
 BACKUP_PASSWORD_FILE='$work/secrets/restic'
 BACKUP_SCRATCH='$work/scratch'
+BACKUP_INCREMENTAL_CACHE=1
 CONFIG
 # Expand the disposable paths, ports, and subnet into this fixture overlay.
 cat > "$work/overlay.yaml" <<YAML
@@ -123,6 +127,8 @@ services:
     environment:
       RCLONE_RETRIES: "1"
       RCLONE_LOW_LEVEL_RETRIES: "1"
+  backup-cache:
+    networks: [objects]
   vault:
     environment:
       SIGNUPS_ALLOWED: "true"
@@ -226,6 +232,7 @@ compose exec -T postgres psql -U opensuite -d opensuite_drive -v ON_ERROR_STOP=1
 compose exec -T postgres psql -U opensuite -d opensuite -v ON_ERROR_STOP=1 -c 'INSERT INTO "User" (id, name, email, "updatedAt") VALUES ('"'"'fixture'"'"', '"'"'account-fixture'"'"', '"'"'fixture@example.invalid'"'"', now()); CREATE ROLE opensuite_app LOGIN; GRANT SELECT ON "User" TO opensuite_app;'
 compose exec -T postgres psql -U opensuite -d opensuite_drive -v ON_ERROR_STOP=1 -c 'INSERT INTO "Entry" (id, "ownerId", name, kind, state, "objectKey", "updatedAt") VALUES ('"'"'file-fixture'"'"', '"'"'fixture'"'"', '"'"'file'"'"', '"'"'file'"'"', '"'"'ready'"'"', '"'"'drive/objects/file-fixture'"'"', now());'
 printf 'drive-content-fixture' | rclone_local rcat store:drive-fixture/drive/objects/file-fixture
+printf 'deleted-content-fixture' | rclone_local rcat store:drive-fixture/drive/objects/deleted-fixture
 # Incompressible data demonstrates cross-snapshot deduplication, not compression.
 dd if=/dev/urandom of="$work/large-object" bs=1048576 count=8 status=none
 rclone_local rcat store:drive-fixture/drive/objects/large-fixture < "$work/large-object"
@@ -263,6 +270,7 @@ if ./deploy/backup/retention.sh > "$work/no-pin.log" 2>&1; then
 fi
 grep -q 'independent restore pin required' "$work/no-pin.log"
 [ "$vault_drill" = 0 ] || case_done 'real encrypted backup and success marker'
+original_id=$(compose run --rm --no-deps -T backup-restic 'exec restic snapshots --json --tag opensuite-verified' | jq -er '.[0].id')
 first_bytes=$(compose run --rm --no-deps -T backup-restic 'exec restic stats --json --mode raw-data' | jq '.total_size')
 # A budget already exhausted is refused before stopping any service.
 cp "$work/backup.conf" "$work/limited-backup.conf"
@@ -277,11 +285,30 @@ services=$(compose ps --services --filter status=running)
 cp "$work/backup.conf" "$work/warning-backup.conf"
 printf '\nBACKUP_BUDGET_BYTES=1000000000\n' >> "$work/warning-backup.conf"
 BACKUP_CONFIG="$work/warning-backup.conf" ./deploy/backup/backup.sh > "$work/warning.log" 2>&1
+zero_transfers=$(grep -Ec '"sourceBytes":0' "$work/warning.log" || true)
+[ "$zero_transfers" -ge 2 ] || { echo 'unchanged object caches transferred source bytes' >&2; exit 1; }
 grep -q '"event":"storage_near_limit"' "$work/warning.log"
 [ "$(cat "$work/source/deploy/backup-status/last-failure")" = capacity ]
 [ -s "$work/source/deploy/backup-status/last-success" ]
 second_bytes=$(compose run --rm --no-deps -T backup-restic 'exec restic stats --json --mode raw-data' | jq '.total_size')
 [ "$((second_bytes - first_bytes))" -lt 4194304 ] || { echo 'unchanged object bytes were not deduplicated' >&2; exit 1; }
+# Capture an equal-size replacement, a creation and a deletion. The original
+# retained snapshot must still restore its previous content and deletion.
+printf 'drive-updated-fixture' | rclone_local rcat store:drive-fixture/drive/objects/file-fixture
+printf 'new-content-fixture' | rclone_local rcat store:drive-fixture/drive/objects/new-fixture
+rclone_local deletefile store:drive-fixture/drive/objects/deleted-fixture
+./deploy/backup/backup.sh > "$work/changes.log" 2>&1
+changed_bytes=$(grep '"event":"cache_capture","kind":"drive"' "$work/changes.log" | tail -1 | jq -er '.sourceBytes')
+expected_bytes=$(printf 'drive-updated-fixturenew-content-fixture' | wc -c)
+[ "$changed_bytes" -eq "$expected_bytes" ] || { echo 'changed capture read unexpected source object bytes' >&2; exit 1; }
+new_id=$(compose run --rm --no-deps -T backup-restic 'exec restic snapshots --json --tag opensuite-verified --latest 1 --group-by paths' | jq -er '.[0].snapshots[0].id')
+[ "$(compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" /stage/data/objects/drive/objects/file-fixture' sh "$original_id")" = drive-content-fixture ]
+[ "$(compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" /stage/data/objects/drive/objects/deleted-fixture' sh "$original_id")" = deleted-content-fixture ]
+[ "$(compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" /stage/data/objects/drive/objects/file-fixture' sh "$new_id")" = drive-updated-fixture ]
+[ "$(compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" /stage/data/objects/drive/objects/new-fixture' sh "$new_id")" = new-content-fixture ]
+if compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" /stage/data/objects/drive/objects/deleted-fixture' sh "$new_id" > /dev/null 2>&1; then
+  echo 'deleted object survived in the new snapshot' >&2; exit 1
+fi
 snapshot_count=$(compose run --rm --no-deps -T backup-restic 'exec restic snapshots --json --tag opensuite-verified' | jq 'length')
 [ "$snapshot_count" -ge 2 ] || { echo 'backup removed the previous verified snapshot' >&2; exit 1; }
 # A failed full readback after restart must not publish a verified snapshot.
@@ -290,7 +317,7 @@ docker_path=$(command -v docker)
 cat > "$work/fail-bin/docker" <<WRAPPER
 #!/bin/sh
 case "\$*" in
-  *'backup-stream verify '*) echo 'fixture: injected object verification failure' >&2; exit 1;;
+  *'backup-stream verify-cached '*) echo 'fixture: injected object verification failure' >&2; exit 1;;
 esac
 exec "$docker_path" "\$@"
 WRAPPER
@@ -440,7 +467,11 @@ compose up -d --no-deps --wait --wait-timeout 180 stalwart
 [ "$(compose exec -T postgres psql -U opensuite -d opensuite -Atc 'select name from "User"')" = account-fixture ]
 [ "$(compose exec -T postgres psql -U opensuite -d opensuite_drive -Atc 'select "objectKey" from "Entry"')" = drive/objects/file-fixture ]
 [ "$(compose exec -T postgres psql -U opensuite -d opensuite -Atc "SELECT has_table_privilege('opensuite_app', '\"User\"', 'SELECT')")" = t ]
-[ "$(rclone_local cat store:drive-fixture/drive/objects/file-fixture)" = drive-content-fixture ]
+[ "$(rclone_local cat store:drive-fixture/drive/objects/file-fixture)" = drive-updated-fixture ]
+[ "$(rclone_local cat store:drive-fixture/drive/objects/new-fixture)" = new-content-fixture ]
+if rclone_local cat store:drive-fixture/drive/objects/deleted-fixture > /dev/null 2>&1; then
+  echo 'deleted object returned during latest restore' >&2; exit 1
+fi
 rclone_local cat store:drive-fixture/drive/objects/large-fixture > "$work/restored-large"
 cmp "$work/large-object" "$work/restored-large"
 mailport=$(compose port stalwart 8080 | sed 's/.*://')

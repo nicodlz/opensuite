@@ -266,6 +266,157 @@ describe("pinned Stalwart Contacts with an inherited-permission app password", (
         .statusCode,
     ).toBe(404);
   });
+  it("round trips typed phones through HTTP and preserves metadata when editing a number", async () => {
+    const bookId =
+      read(await post("alice", "books", {}), booksSchema).books[0]?.id ?? "";
+    const state = read(await post("alice", "list", {}), listSchema).state;
+    const created = await post("alice", "create", {
+      bookId,
+      state,
+      contact: {
+        name: "Phone only",
+        emails: [],
+        phones: [
+          {
+            number: "+33123456789",
+            contexts: { private: true },
+            features: { mobile: true },
+          },
+          {
+            number: "+442012345678",
+            contexts: { work: true },
+            features: { voice: true },
+          },
+        ],
+      },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = read(created, z.object({ id: z.string() })).id;
+    const listed = read(await post("alice", "list", {}), listSchema);
+    const phone = listed.contacts
+      .find((item) => item.id === id)
+      ?.phones?.find((item) => item.number === "+33123456789");
+    expect(phone).toMatchObject({
+      contexts: { private: true },
+      features: { mobile: true },
+    });
+    expect(phone?.id).toBeTruthy();
+    const exported = read(
+      await post("alice", "export", { ids: [id] }),
+      exportSchema,
+    );
+    const preview = read(
+      await post("bob", "import/preview", { vcard: exported.vcard }),
+      previewSchema,
+    );
+    expect(preview.entries[0]?.contact?.phones).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          number: "+33123456789",
+          contexts: { private: true },
+          features: { mobile: true },
+        }),
+      ]),
+    );
+    const listedContact = listed.contacts.find((item) => item.id === id);
+    expect(listedContact?.phones).toHaveLength(2);
+    if (!phone?.id || !listedContact?.phones)
+      throw new Error("Phone IDs missing");
+    const otherPhone = listedContact.phones.find(
+      (item) => item.id !== phone.id,
+    );
+    if (!otherPhone?.id) throw new Error("Second phone ID missing");
+    const session = value(await alice.discover());
+    value(
+      await alice.contacts.setContact(session, aliceId, {
+        update: { [id]: { [`phones/${phone.id}/pref`]: 1 } },
+      }),
+    );
+    const before = read(await post("alice", "list", {}), listSchema);
+    const initialRaw = value(
+      await alice.contacts.contactCards(session, aliceId, [id]),
+    ).list[0];
+    const invalid = [
+      [{ id: "unknown", number: "+331" }],
+      [
+        { id: phone.id, number: "+331" },
+        { id: phone.id, number: "+332" },
+      ],
+      [{ number: "+331" }, { number: "+332" }],
+      [{ number: "+33123456789" }, { number: "+33123456789" }],
+      [{ id: otherPhone.id, number: otherPhone.number }, { number: "+333" }],
+    ];
+    const checkInvalid = async (phones: (typeof invalid)[number]) => {
+      const response = await post("alice", "update", {
+        contactId: id,
+        state: before.state,
+        contact: { name: "Phone only", emails: [], phones },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: "VALIDATION" });
+    };
+    await checkInvalid(invalid[0] ?? []);
+    await checkInvalid(invalid[1] ?? []);
+    await checkInvalid(invalid[2] ?? []);
+    await checkInvalid(invalid[3] ?? []);
+    await checkInvalid(invalid[4] ?? []);
+    expect(
+      (
+        await post("bob", "update", {
+          contactId: id,
+          state: before.state,
+          contact: { name: "Intruder", emails: [], phones: invalid[0] },
+        })
+      ).statusCode,
+    ).toBe(404);
+    const afterInvalid = read(await post("alice", "list", {}), listSchema);
+    expect(afterInvalid.state).toBe(before.state);
+    expect(
+      value(await alice.contacts.contactCards(session, aliceId, [id])).list[0],
+    ).toEqual(initialRaw);
+    const update = await post("alice", "update", {
+      contactId: id,
+      state: before.state,
+      contact: {
+        name: "Phone only",
+        emails: [],
+        phones: listedContact.phones.map((item) =>
+          item.id === phone.id
+            ? { id: phone.id, number: "+33111111111" }
+            : item,
+        ),
+      },
+    });
+    expect(update.statusCode).toBe(200);
+    const updated = read(await post("alice", "list", {}), listSchema);
+    const savedRaw = value(
+      await alice.contacts.contactCards(session, aliceId, [id]),
+    ).list[0];
+    const phoneMap = z
+      .record(
+        z.string(),
+        z.object({ number: z.string(), pref: z.number().optional() }),
+      )
+      .parse(savedRaw?.["phones"]);
+    expect(phoneMap[phone.id]).toMatchObject({
+      number: "+33111111111",
+      pref: 1,
+    });
+    expect(updated.contacts.find((item) => item.id === id)?.phones).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: phone.id,
+          number: "+33111111111",
+          contexts: { private: true },
+          features: { mobile: true },
+        }),
+      ]),
+    );
+    expect(
+      (await post("alice", "delete", { contactId: id, state: updated.state }))
+        .statusCode,
+    ).toBe(200);
+  });
   it("adds email to a contact that had none", async () => {
     const bookId =
       read(await post("alice", "books", {}), booksSchema).books[0]?.id ?? "";

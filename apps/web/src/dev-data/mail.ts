@@ -20,7 +20,7 @@ const initial: Message[] = [
   {
     id: "m1",
     threadId: "t1",
-    mailboxIds: ["inbox"],
+    mailboxIds: ["inbox", "work"],
     from: { name: "Maya Chen", email: "maya@example.test" },
     to: [account],
     cc: [],
@@ -187,9 +187,7 @@ const router = api.router({
   mailboxes: api.mailboxes.handler(() => ({
     mailboxes: folders.map((folder) => {
       const group = summaries().filter((thread) =>
-        folder.id === "work"
-          ? thread.labels.includes("work")
-          : thread.mailboxIds.includes(folder.id),
+        thread.mailboxIds.includes(folder.id),
       );
       return Object.assign({}, folder, {
         total: folder.id === "drafts" ? drafts.length : group.length,
@@ -197,6 +195,13 @@ const router = api.router({
       });
     }),
   })),
+  createMailbox: api.createMailbox.handler(({ input, errors }) => {
+    if (folders.some((folder) => folder.name === input.name))
+      throw errors.VALIDATION();
+    const id = crypto.randomUUID();
+    folders.push({ id, name: input.name, role: "custom" });
+    return { id };
+  }),
   threads: api.threads.handler(({ input, errors }) => {
     if (sessionStorage.getItem("mail-fixture-unauthorized") === "1")
       throw new ORPCError("UNAUTHORIZED", { status: 401 });
@@ -210,9 +215,7 @@ const router = api.router({
         );
         const query = search?.query?.toLowerCase();
         return (
-          (input.mailboxId === "work"
-            ? thread.labels.includes("work")
-            : thread.mailboxIds.includes(input.mailboxId)) &&
+          thread.mailboxIds.includes(input.mailboxId) &&
           (!query ||
             group.some((message) =>
               `${message.subject} ${message.textBody} ${message.from.email} ${message.from.name ?? ""}`
@@ -271,6 +274,21 @@ const router = api.router({
         (!input.messageIds || input.messageIds.includes(message.id)),
     );
     if (!group.length) throw errors.NOT_FOUND();
+    if (input.action.type === "move") {
+      const { mailboxId, fromMailboxId } = input.action;
+      if (
+        !folders.some((folder) => folder.id === mailboxId) ||
+        (fromMailboxId &&
+          !folders.some((folder) => folder.id === fromMailboxId))
+      )
+        throw errors.NOT_FOUND();
+      if (mailboxId === fromMailboxId) throw errors.VALIDATION();
+      if (
+        fromMailboxId &&
+        !group.some((message) => message.mailboxIds.includes(fromMailboxId))
+      )
+        throw errors.CONFLICT();
+    }
     if (input.action.type === "delete") {
       const ids = new Set(group.map((message) => message.id));
       const remaining = messages.filter((message) => !ids.has(message.id));
@@ -287,16 +305,46 @@ const router = api.router({
           message.starred = action.value;
           break;
         case "move":
-          message.mailboxIds = [action.mailboxId];
+          if (
+            action.fromMailboxId &&
+            !message.mailboxIds.includes(action.fromMailboxId)
+          )
+            break;
+          message.mailboxIds = [
+            ...new Set([
+              ...message.mailboxIds.filter((id) =>
+                action.fromMailboxId
+                  ? id !== action.fromMailboxId
+                  : folders.some(
+                      (folder) => folder.id === id && folder.role === "custom",
+                    ),
+              ),
+              action.mailboxId,
+            ]),
+          ];
+          message.labels = message.mailboxIds.filter((id) =>
+            folders.some(
+              (folder) => folder.id === id && folder.role === "custom",
+            ),
+          );
           break;
         case "archive":
-          message.mailboxIds = ["archive"];
+          message.mailboxIds = [...message.labels, "archive"];
           break;
         case "trash":
-          message.mailboxIds = ["trash"];
+          message.mailboxIds = [...message.labels, "trash"];
           break;
         case "labels":
           message.labels = action.labels;
+          message.mailboxIds = [
+            ...message.mailboxIds.filter(
+              (id) =>
+                !folders.some(
+                  (folder) => folder.id === id && folder.role === "custom",
+                ),
+            ),
+            ...action.labels,
+          ];
           break;
       }
     }

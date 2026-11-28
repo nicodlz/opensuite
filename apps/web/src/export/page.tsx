@@ -3,15 +3,17 @@ import { useState } from "react";
 import { AdminShell } from "../shell/admin-shell.tsx";
 import { ContactsSelection } from "./contacts-selection.tsx";
 import { MailSelection } from "./mail-selection.tsx";
+import { useBoundPortableClient } from "./client.ts";
 import { downloadPortable } from "./download.ts";
 export function ExportPage() {
+  const portable = useBoundPortableClient();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function run(format: "eml" | "mbox" | "ics", ids: string[] = []) {
     setBusy(true);
     setNotice("");
     try {
-      setNotice(await downloadPortable(format, ids));
+      setNotice(await downloadPortable(format, ids, portable));
     } catch {
       setNotice("Export failed. Please try again.");
     } finally {

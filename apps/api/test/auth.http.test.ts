@@ -20,12 +20,14 @@ import { err } from "neverthrow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createIdentity } from "../src/auth/identity.ts";
+import { sessionBinding } from "../src/auth/session-binding.ts";
 import { buildServer } from "../src/server.ts";
 
 const run = promisify(execFile);
 const container = `opensuite-auth-test-${randomUUID().slice(0, 8)}`;
 const origin = "https://suite.example.test";
 const calendarOrigin = "https://calendar.example.test";
+const musicOrigin = "https://music.example.test";
 let app: FastifyInstance | undefined;
 let base: string;
 let databaseUrl: string;
@@ -152,12 +154,19 @@ beforeAll(async () => {
         handler: identity.handler,
         publicOrigin: origin,
         trustedOrigins: [origin, calendarOrigin],
-        productOrigins: { mail: origin, calendar: calendarOrigin },
+        productOrigins: { mail: origin, calendar: calendarOrigin, music: musicOrigin },
+        sessionBinding: (actor) =>
+          sessionBinding("test-secret-at-least-32-characters-long", actor),
         actor: async (headers) => {
-          const session = await identity.api.getSession({ headers });
+          const session = await identity.api.getSession({
+            headers,
+            query: { disableCookieCache: true },
+          });
           if (session === null) return null;
           const actor = await accounts.actor(session.user.id);
-          return actor.isOk() ? actor.value : null;
+          return actor.isOk() && actor.value !== null
+            ? { ...actor.value, sessionId: session.session.id }
+            : null;
         },
         userIdForEmail: async (email) => {
           const result = await accounts.userIdForEmail(email);
@@ -370,6 +379,36 @@ function softwareKey() {
 }
 const sessionOf = async (cookie: string) =>
   (await fetch(`${base}/auth/get-session`, { headers: { cookie } })).json();
+it("returns a distinct safe binding for each real Better Auth session", async () => {
+  const first = await fetch(`${base}/session/bound`, {
+    headers: { cookie: adminCookie },
+  });
+  const initial = z
+    .object({ binding: z.string(), user: z.object({ email: z.email() }) })
+    .parse(await first.json());
+  expect(initial.user.email).toBe("operator@example.test");
+  expect(first.headers.get("cache-control")).toContain("no-store");
+  const login = await post("sign-in/email", {
+    email: "operator@example.test",
+    password: "operator-test-password",
+  });
+  const nextCookie = login.headers
+    .getSetCookie()
+    .map((part) => part.split(";")[0])
+    .join("; ");
+  const second = await fetch(`${base}/session/bound`, {
+    headers: { cookie: nextCookie },
+  });
+  const raw: unknown = await second.json();
+  const next = z.object({ binding: z.string() }).parse(raw);
+  expect(next.binding).not.toBe(initial.binding);
+  expect(JSON.stringify(raw)).not.toContain("session_token");
+  expect(JSON.stringify(raw)).not.toContain(nextCookie.split("=")[1]);
+  expect(
+    (await fetch(`${base}/session/bound`, { headers: { cookie: "invalid" } }))
+      .status,
+  ).toBe(200);
+});
 const handoff = (
   cookie: string,
   requestOrigin = origin,
@@ -386,6 +425,30 @@ const handoff = (
   });
 
 describe("sign-in handoff to sibling application origins", () => {
+  it("redeems one-time Music access as a scoped identity without a hub cookie", async () => {
+    const data = {
+      email: "music-handoff@example.test",
+      name: "Music listener",
+      password: "music-handoff-strong-password",
+    };
+    expect((await post("sign-up/email", data)).status).toBe(200);
+    const cookie = cookieOf(await post("sign-in/email", { email: data.email, password: data.password }));
+    const musicGrant = await handoff(cookie, origin, musicOrigin);
+    expect(musicGrant.status).toBe(200);
+    const { token } = z.object({ token: z.string() }).parse(await musicGrant.json());
+    const redeem = () => fetch(`${base}/session/music/verify`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    expect((await post("one-time-token/verify", { token }, "", musicOrigin)).status).toBe(403);
+    const redeemed = await redeem();
+    expect(redeemed.status).toBe(200);
+    expect(redeemed.headers.getSetCookie()).toEqual([]);
+    expect(await redeemed.json()).toEqual({ user: { id: expect.any(String), email: data.email } });
+    expect((await redeem()).status).toBe(401);
+  });
+
   it("issues origin-bound single-use tokens and shares sign-out", async () => {
     const data = {
       email: "handoff@example.test",

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
 import type { Mailbox, Message, ThreadSummary } from "@opensuite/contracts";
-import { accountId, mailClient } from "../mail/client.ts";
+import { accountId, useMailClient } from "../mail/client.ts";
 
 type Props = {
   busy: boolean;
@@ -10,6 +10,7 @@ type Props = {
   onExport: (format: "eml" | "mbox", ids: string[]) => void;
 };
 function useMailboxes(setNotice: Props["setNotice"]) {
+  const mailClient = useMailClient();
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [mailbox, setMailbox] = useState("");
   useEffect(() => {
@@ -21,10 +22,11 @@ function useMailboxes(setNotice: Props["setNotice"]) {
         return undefined;
       })
       .catch(() => setNotice("Could not load mailboxes."));
-  }, [setNotice]);
+  }, [setNotice, mailClient]);
   return { mailboxes, mailbox, setMailbox };
 }
 function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
+  const mailClient = useMailClient();
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   useEffect(() => {
@@ -45,7 +47,7 @@ function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
     return () => {
       current = false;
     };
-  }, [mailbox, setNotice]);
+  }, [mailbox, setNotice, mailClient]);
   async function more() {
     if (!nextCursor) return;
     const result = await mailClient.threads({
@@ -69,6 +71,7 @@ function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
   };
 }
 function useMessages(props: Props) {
+  const mailClient = useMailClient();
   const [messages, setMessages] = useState<Message[]>([]);
   const [selected, setSelected] = useState<{ id: string; label: string }[]>([]);
   async function open(threadId: string) {

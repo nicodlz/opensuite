@@ -73,9 +73,11 @@ export interface ApiContext {
       userId: string,
       accountId: string,
       blobId: string,
+      binding?: string | null,
     ): { url: string; expiresAt: string };
   };
   readonly actor: Actor | null;
+  readonly boundSession: string | null;
   readonly domains: DomainService | undefined;
   readonly aliases: AliasService | undefined;
   readonly addresses: AddressService | undefined;

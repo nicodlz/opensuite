@@ -1,28 +1,75 @@
+import { patchPhones, storedPhones } from "./contacts-phones.ts";
 import ICAL from "ical.js";
 import { z } from "zod";
 import {
   ContactContentSchema,
+  ContactPhoneUpdateError,
   contactEmailKey,
   type ContactContent,
   type ContactCodec,
   type ContactRecord,
 } from "@opensuite/contracts";
-
 export type ParsedCard = { contact: ContactContent | null; warnings: string[] };
 class ContactImportLimitError extends Error {}
 const invalidCard = (): ParsedCard => ({
   contact: null,
   warnings: ["Invalid vCard data"],
 });
-
+const featureFromType: Record<string, string> = {
+  cell: "mobile",
+  fax: "fax",
+  "main-number": "main-number",
+  pager: "pager",
+  text: "text",
+  textphone: "textphone",
+  video: "video",
+  voice: "voice",
+};
+const typeFromFeature = Object.fromEntries(
+  Object.entries(featureFromType).map(([key, value]) => [value, key]),
+);
+const contextFromType: Record<string, string> = {
+  home: "private",
+  work: "work",
+};
+const typeFromContext: Record<string, string> = {
+  private: "home",
+  work: "work",
+};
 const parseCard = (source: string): ParsedCard => {
   try {
     const component = ICAL.Component.fromString(source);
     const versions = component.getAllProperties("version");
     const names = component.getAllProperties("fn");
+    const warnings = new Set<string>();
+    const phones = component.getAllProperties("tel").map((property) => {
+      const raw = property.getParameter("type");
+      const types = (Array.isArray(raw) ? raw : raw ? [raw] : []).flatMap(
+        (value) => String(value).split(","),
+      );
+      const contexts: Record<string, true> = {};
+      const features: Record<string, true> = {};
+      for (const value of types) {
+        const type = value.toLowerCase();
+        if (Object.hasOwn(contextFromType, type) && contextFromType[type])
+          contexts[contextFromType[type]] = true;
+        else if (Object.hasOwn(featureFromType, type) && featureFromType[type])
+          features[featureFromType[type]] = true;
+        else warnings.add(`TEL type ${value} is not retained`);
+      }
+      const phone: {
+        number: unknown;
+        contexts?: Record<string, true>;
+        features?: Record<string, true>;
+      } = { number: property.getFirstValue() };
+      if (Object.keys(contexts).length) phone.contexts = contexts;
+      if (Object.keys(features).length) phone.features = features;
+      return phone;
+    });
     const parsed = ContactContentSchema.safeParse({
       name: names[0]?.getFirstValue(),
       emails: component.getAllProperties("email").map((p) => p.getFirstValue()),
+      ...(phones.length ? { phones } : {}),
     });
     if (
       component.name !== "vcard" ||
@@ -32,14 +79,16 @@ const parseCard = (source: string): ParsedCard => {
       !parsed.success
     )
       return { contact: null, warnings: ["Invalid or unsupported vCard"] };
-    const warnings = new Set<string>();
     for (const property of component.getAllProperties()) {
-      if (!["version", "fn", "email"].includes(property.name))
+      if (!["version", "fn", "email", "tel"].includes(property.name))
         warnings.add(`Property ${property.name.toUpperCase()} is not retained`);
       if (
         Object.keys(
           z.record(z.string(), z.unknown()).catch({}).parse(property.jCal[1]),
-        ).length > 0
+        ).some(
+          (key) =>
+            !(property.name === "tel" && (key === "type" || key === "value")),
+        )
       )
         warnings.add(
           `Parameters on ${property.name.toUpperCase()} are not retained`,
@@ -50,7 +99,6 @@ const parseCard = (source: string): ParsedCard => {
     return { contact: null, warnings: ["Invalid vCard"] };
   }
 };
-
 // Only framing is handled here; property parsing, escaping and folding are delegated to ical.js.
 export function parseCards(input: string): ParsedCard[] {
   if (Buffer.byteLength(input, "utf8") > 250_000)
@@ -89,24 +137,65 @@ export function serializeCards(contacts: readonly ContactContent[]): string {
         card.addPropertyWithValue("fn", contact.name);
         for (const email of contact.emails)
           card.addPropertyWithValue("email", email);
+        for (const phone of contact.phones ?? []) {
+          const property = new ICAL.Property("tel");
+          const types = [
+            ...Object.keys(phone.contexts ?? {}).map((key) =>
+              Object.hasOwn(typeFromContext, key) ? typeFromContext[key] : key,
+            ),
+            ...Object.keys(phone.features ?? {}).map((key) =>
+              Object.hasOwn(typeFromFeature, key) ? typeFromFeature[key] : key,
+            ),
+          ];
+          if (types.length) property.setParameter("type", types);
+          property.setValue(phone.number);
+          card.addProperty(property);
+        }
         return card.toString();
       })
       .join("\r\n") + "\r\n"
   );
 }
-
 const cardFor = (contact: ContactContent, bookId: string) => ({
   "@type": "Card",
   name: { full: contact.name },
   emails: Object.fromEntries(
     contact.emails.map((address, i) => [`e${String(i)}`, { address }]),
   ),
+  ...(contact.phones === undefined
+    ? {}
+    : {
+        phones: Object.fromEntries(
+          contact.phones.map(({ id: _id, ...phone }, i) => [
+            `p${String(i)}`,
+            phone,
+          ]),
+        ),
+      }),
   addressBookIds: { [bookId]: true },
 });
-
 const pathKey = (key: string) =>
   key.replaceAll("~", "~0").replaceAll("/", "~1");
-
+const protectPhoneEdits = (
+  card: ContactRecord,
+  contact: ContactContent,
+  patch: Record<string, unknown>,
+) => {
+  if (contact.phones === undefined) return;
+  for (const [key, phone] of Object.entries(storedPhones(card))) {
+    const prefix = `phones/${pathKey(key)}`;
+    const requested =
+      contact.phones.find((item) => item.id === key) ??
+      contact.phones.find(
+        (item) => item.id === undefined && item.number === phone.number,
+      );
+    if (Object.hasOwn(patch, `${prefix}/number`) && requested?.id !== key)
+      throw new ContactPhoneUpdateError();
+    for (const field of ["contexts", "features"] as const)
+      if (requested && requested[field] === undefined)
+        delete patch[`${prefix}/${field}`];
+  }
+};
 const groupedEmailKeys = (
   emails: NonNullable<ContactRecord["emails"]>,
   used: Set<string>,
@@ -156,7 +245,6 @@ const matchedEmailKeys = (
   }
   return matched;
 };
-
 const updatePatch = (card: ContactRecord, contact: ContactContent) => {
   const existing = card.emails ?? {};
   const keys = Object.keys(existing);
@@ -187,16 +275,37 @@ const updatePatch = (card: ContactRecord, contact: ContactContent) => {
       patch[`emails/${pathKey(key)}`] = email;
   for (const key of keys)
     if (!kept.has(key)) patch[`emails/${pathKey(key)}`] = null;
+  patchPhones(card, contact, patch);
+  protectPhoneEdits(card, contact, patch);
   return patch;
 };
-
 const lossWarnings = (card: ContactRecord) => {
   const extras = Object.keys(card).filter(
     (key) =>
-      !["@type", "version", "id", "name", "emails", "addressBookIds"].includes(
-        key,
-      ),
+      ![
+        "@type",
+        "version",
+        "id",
+        "name",
+        "emails",
+        "phones",
+        "addressBookIds",
+      ].includes(key),
   );
+  for (const phone of Object.values(storedPhones(card))) {
+    if (
+      Object.keys(phone).some(
+        (key) => !["number", "contexts", "features"].includes(key),
+      ) ||
+      Object.keys(phone.contexts ?? {}).some(
+        (key) => !Object.hasOwn(typeFromContext, key),
+      ) ||
+      Object.keys(phone.features ?? {}).some(
+        (key) => !Object.hasOwn(typeFromFeature, key),
+      )
+    )
+      extras.push("phone metadata");
+  }
   if (
     Object.keys(card.name ?? {}).some((key) => key !== "full") ||
     Object.values(card.emails ?? {}).some((email) =>
@@ -206,10 +315,26 @@ const lossWarnings = (card: ContactRecord) => {
     extras.push("contact metadata");
   return extras.length ? [`${card.id}: ${extras.join(", ")} not retained`] : [];
 };
-
 const content = (card: ContactRecord): ContactContent => ({
   name: card.name?.full ?? "",
   emails: Object.values(card.emails ?? {}).map((email) => email.address),
+  ...(Object.keys(storedPhones(card)).length
+    ? {
+        phones: Object.entries(storedPhones(card)).map(
+          ([id, { number, contexts, features }]) => {
+            const phone: {
+              id: string;
+              number: string;
+              contexts?: Record<string, true>;
+              features?: Record<string, true>;
+            } = { id, number };
+            if (contexts) phone.contexts = contexts;
+            if (features) phone.features = features;
+            return phone;
+          },
+        ),
+      }
+    : {}),
 });
 const project = (card: ContactRecord) => ({
   ...content(card),
@@ -218,7 +343,6 @@ const project = (card: ContactRecord) => ({
     .filter(([, present]) => present)
     .map(([id]) => id),
 });
-
 const preview = (parsed: ParsedCard[], stored: ContactRecord[]) => {
   const existing = new Set(
     stored.flatMap((card) =>
@@ -249,7 +373,6 @@ const preview = (parsed: ParsedCard[], stored: ContactRecord[]) => {
     };
   });
 };
-
 export const contactVcardCodec = {
   content,
   project,

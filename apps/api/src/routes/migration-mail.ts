@@ -109,35 +109,37 @@ export function registerMailImportUpload(
   actors: WeakMap<FastifyRequest, Actor | null>,
   limits: { consume(key: string, count: number, window: number): unknown },
 ) {
-  app.post(
-    "/mail/imports/create",
-    {
-      bodyLimit: 12_000_000,
-      onRequest: async (request, reply) => {
-        const headers = new Headers();
-        for (const [name, value] of Object.entries(request.headers)) {
-          if (value === undefined) continue;
-          if (Array.isArray(value))
-            for (const part of value) headers.append(name, part);
-          else headers.set(name, value);
-        }
-        const actor = (await resolveActor?.(headers)) ?? null;
-        if (actor === null)
-          return reply
-            .code(401)
-            .send({ code: "UNAUTHORIZED", message: "Unauthorized" });
-        if (
-          limits.consume(`mail-import:${actor.id}`, 5, 60_000) !== undefined ||
-          limits.consume("mail-import:global", 30, 60_000) !== undefined
-        )
-          return reply.code(429).send({
-            code: "TOO_MANY_REQUESTS",
-            message: "Too many import requests",
-          });
-        actors.set(request, actor);
-        return undefined;
+  for (const path of ["/mail/imports/create", "/bound/mail/imports/create"])
+    app.post(
+      path,
+      {
+        bodyLimit: 12_000_000,
+        onRequest: async (request, reply) => {
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(request.headers)) {
+            if (value === undefined) continue;
+            if (Array.isArray(value))
+              for (const part of value) headers.append(name, part);
+            else headers.set(name, value);
+          }
+          const actor = (await resolveActor?.(headers)) ?? null;
+          if (actor === null)
+            return reply
+              .code(401)
+              .send({ code: "UNAUTHORIZED", message: "Unauthorized" });
+          if (
+            limits.consume(`mail-import:${actor.id}`, 5, 60_000) !==
+              undefined ||
+            limits.consume("mail-import:global", 30, 60_000) !== undefined
+          )
+            return reply.code(429).send({
+              code: "TOO_MANY_REQUESTS",
+              message: "Too many import requests",
+            });
+          actors.set(request, actor);
+          return undefined;
+        },
       },
-    },
-    handler,
-  );
+      handler,
+    );
 }

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState } from "react";
-import { accountId, contactsClient } from "./client.ts";
+import { accountId, useContactsClient } from "./client.ts";
 import { save, toggleId } from "./download.ts";
 type Props = {
   busy: boolean;
@@ -8,6 +8,7 @@ type Props = {
   setNotice: (value: string) => void;
 };
 function useContacts(props: Props) {
+  const contactsClient = useContactsClient();
   const [rows, setRows] = useState<{ id: string; name: string }[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [position, setPosition] = useState(0);

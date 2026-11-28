@@ -3,78 +3,44 @@ import type { DraftContent } from "@opensuite/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
-import { accountId, mailClient } from "./client.ts";
+import { accountId, useMailClient } from "./client.ts";
 import {
   AttachmentList,
+  IncompleteRecipientsNotice,
   MinimizedComposer,
-  formatSize,
-  type Attachment,
 } from "./composer-parts.tsx";
 import { parseAddresses } from "./model.ts";
+import {
+  sendBlockReason,
+  useComposerSection,
+} from "./composer-interactions.ts";
+import {
+  htmlToText,
+  sanitizeComposerHtml,
+  textToHtml,
+} from "./composer-body.ts";
+import { ComposerBody } from "./composer-editor.tsx";
+import { useComposerUploads } from "./composer-uploads.ts";
+import {
+  isEmpty,
+  closingError,
+  invalidRecipientFields,
+  joinAddresses,
+  toContent,
+  useDraftPersistence,
+  type ComposerFields as Fields,
+} from "./composer-draft.ts";
+import {
+  needsConversion,
+  parseComposerHtml,
+  serializeComposerDoc,
+} from "./composer-schema.ts";
 
 export type ComposerState = {
   key: string;
   draftId: string | null;
   content: DraftContent;
 };
-type Fields = {
-  from: string;
-  to: string;
-  cc: string;
-  bcc: string;
-  subject: string;
-  textBody: string;
-  attachments: Attachment[];
-};
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-const joinAddresses = (list: { email: string }[]) =>
-  list.map((address) => address.email).join(", ");
-function toContent(base: DraftContent, fields: Fields): DraftContent {
-  return {
-    ...base,
-    from: fields.from || undefined,
-    to: parseAddresses(fields.to).addresses,
-    cc: parseAddresses(fields.cc).addresses,
-    bcc: parseAddresses(fields.bcc).addresses,
-    subject: fields.subject,
-    textBody: fields.textBody,
-    htmlBody: fields.textBody
-      ? `<p>${escapeHtml(fields.textBody).replaceAll("\n", "<br>")}</p>`
-      : "",
-    attachmentBlobIds: fields.attachments.map((item) => item.blobId),
-  };
-}
-const isEmpty = (fields: Fields) =>
-  !fields.to.trim() &&
-  !fields.cc.trim() &&
-  !fields.bcc.trim() &&
-  !fields.subject.trim() &&
-  !fields.textBody.trim() &&
-  fields.attachments.length === 0;
-function readBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      if (typeof reader.result === "string")
-        resolve(reader.result.replace(/^data:[^,]*,/, ""));
-      else reject(new Error("Read failed"));
-    });
-    reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error("Read failed")),
-    );
-    reader.readAsDataURL(file);
-  });
-}
-const hasFiles = (event: DragEvent) =>
-  event.dataTransfer?.types.includes("Files") ?? false;
-
 export function Composer({
   state,
   from,
@@ -106,44 +72,87 @@ export function Composer({
   /** Reports the id each save gives the draft (JMAP recreates it). */
   onDraftId?: (id: string) => void;
 }) {
+  const mailClient = useMailClient();
   const [initial] = useState<Fields>(() => ({
     from: state.content.from ?? "",
     to: joinAddresses(state.content.to),
     cc: joinAddresses(state.content.cc),
     bcc: joinAddresses(state.content.bcc),
     subject: state.content.subject,
-    textBody: state.content.textBody,
+    textBody: state.content.textBody || htmlToText(state.content.htmlBody),
+    htmlBody: sanitizeComposerHtml(
+      state.content.htmlBody || textToHtml(state.content.textBody),
+    ),
+    bodyEdited: false,
     attachments: state.content.attachmentBlobIds.map((blobId) => ({
       blobId,
       name: "Attachment",
     })),
   }));
   const [fields, setFields] = useState<Fields>(initial);
+  const fieldsRef = useRef(fields);
+  function updateFields(update: (current: Fields) => Fields) {
+    const next = update(fieldsRef.current);
+    fieldsRef.current = next;
+    setFields(next);
+  }
+  const [conversionRequired, setConversionRequired] = useState(() =>
+    needsConversion(state.content.htmlBody),
+  );
   const [showCopies, setShowCopies] = useState(
     state.content.cc.length > 0 || state.content.bcc.length > 0,
   );
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   // The fields a "send without text" warning was shown for; any edit is a
   // new object, so the warning applies to this exact message only.
   const [emptyWarning, setEmptyWarning] = useState<Fields | null>(null);
-  // Compare in the form the composer saves, so opening a draft or a reply
-  // without changing it writes nothing.
-  const saved = useRef({
-    id: state.draftId,
-    snapshot: JSON.stringify(toContent(state.content, initial)),
+  const { saved, queue, persist, resetSaved } = useDraftPersistence({
+    client: mailClient,
+    accountId,
+    draftId: state.draftId,
+    content: state.content,
+    initial,
+    fields,
+    busy,
+    discarded,
+    onDraftId,
+    setError,
+    setStatus,
   });
   const working = useRef(false);
-  const draftIdListener = useRef(onDraftId);
-  useEffect(() => {
-    draftIdListener.current = onDraftId;
+  const {
+    uploading,
+    failedUploads,
+    pending,
+    failedCount,
+    upload,
+    retryUpload,
+    removeFailedUpload,
+  } = useComposerUploads({
+    client: mailClient,
+    accountId,
+    working,
+    onUploaded: (attachment) =>
+      updateFields((value) => ({
+        ...value,
+        attachments: [...value.attachments, attachment],
+      })),
+    setError,
+    setStatus,
   });
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLElement | null>(null);
+  const focusConverted = useRef(false);
+  const setBodyRef = useCallback((element: HTMLElement | null) => {
+    bodyRef.current = element;
+    if (element && focusConverted.current) {
+      focusConverted.current = false;
+      element.focus();
+    }
+  }, []);
   const toRef = useRef<HTMLInputElement>(null);
 
   const shown = !minimized && !discarded;
@@ -157,54 +166,22 @@ export function Composer({
     if (shown) (hasRecipients.current ? bodyRef : toRef).current?.focus();
   }, [shown]);
 
-  const persist = useCallback((value: DraftContent) => {
-    const run = queue.current.then(async () => {
-      const snapshot = JSON.stringify(value);
-      if (saved.current.id && snapshot === saved.current.snapshot)
-        return undefined;
-      setStatus("Saving…");
-      const result = saved.current.id
-        ? await mailClient.updateDraft({
-            accountId,
-            draftId: saved.current.id,
-            draft: value,
-          })
-        : await mailClient.createDraft({ accountId, draft: value });
-      saved.current = { id: result.id, snapshot };
-      draftIdListener.current?.(result.id);
-      setStatus("Draft saved");
-      setError((current) =>
-        current.startsWith("Could not save") ? "" : current,
-      );
-      return undefined;
-    });
-    queue.current = run.catch(() => undefined);
-    return run;
-  }, []);
-
-  useEffect(() => {
-    if (busy || discarded) return undefined;
-    const value = toContent(state.content, fields);
-    if (JSON.stringify(value) === saved.current.snapshot) return undefined;
-    if (!saved.current.id && isEmpty(fields)) return undefined;
-    const timer = window.setTimeout(() => {
-      persist(value).catch(() => {
-        setStatus("");
-        setError("Could not save this draft. Try again.");
-      });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [fields, busy, discarded, state.content, persist]);
-
   async function close() {
+    const blocked = closingError(fieldsRef.current, pending(), failedCount());
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     if (working.current) return;
     working.current = true;
     setBusy(true);
     try {
-      const value = toContent(state.content, fields);
+      const currentFields = fieldsRef.current;
+      const value = toContent(state.content, currentFields);
       if (
         saved.current.id ||
-        (!isEmpty(fields) && JSON.stringify(value) !== saved.current.snapshot)
+        (!isEmpty(currentFields) &&
+          JSON.stringify(value) !== saved.current.snapshot)
       ) {
         await persist(value);
         onSaved();
@@ -217,8 +194,14 @@ export function Composer({
     }
   }
   async function send() {
+    if (working.current) return;
     setError("");
-    const recipients = [fields.to, fields.cc, fields.bcc].map(parseAddresses);
+    const currentFields = fieldsRef.current;
+    const recipients = [
+      currentFields.to,
+      currentFields.cc,
+      currentFields.bcc,
+    ].map(parseAddresses);
     const invalid = recipients.flatMap((item) => item.invalid);
     if (invalid.length) {
       setError(`Check these addresses: ${invalid.join(", ")}`);
@@ -229,24 +212,31 @@ export function Composer({
       toRef.current?.focus();
       return;
     }
-    if (uploading) {
-      setError("Wait for attachments to finish uploading.");
+    const blocked = sendBlockReason(
+      conversionRequired,
+      pending(),
+      failedCount(),
+    );
+    if (blocked) {
+      setError(blocked);
       return;
     }
     if (
-      !fields.textBody.trim() &&
-      !fields.attachments.length &&
-      emptyWarning !== fields
+      !currentFields.textBody.trim() &&
+      !currentFields.attachments.length &&
+      emptyWarning !== currentFields
     ) {
-      setEmptyWarning(fields);
+      setEmptyWarning(currentFields);
       return;
     }
     // One send per draft, whatever triggers it (button, Ctrl+Enter, repeat).
-    if (working.current) return;
     working.current = true;
     setBusy(true);
     try {
-      await persist(toContent(state.content, fields));
+      const value = toContent(state.content, currentFields);
+      if (!value.textBody && value.htmlBody)
+        value.textBody = htmlToText(value.htmlBody);
+      await persist(value);
       const id = saved.current.id;
       if (!id) throw new Error("Draft was not saved");
       await mailClient.send({ accountId, draftId: id });
@@ -276,15 +266,19 @@ export function Composer({
   function restore() {
     working.current = false;
     setBusy(false);
-    return persist(toContent(state.content, latest.current.fields)).then(
-      onSaved,
-      () => {
-        setStatus("");
-        setError("Could not save this draft. Try again.");
-      },
-    );
+    return persist(
+      toContent(state.content, fieldsRef.current),
+      invalidRecipientFields(fieldsRef.current),
+    ).then(onSaved, () => {
+      setStatus("");
+      setError("Could not save this draft. Try again.");
+    });
   }
   async function discard() {
+    if (pending()) {
+      setError("Wait for attachments to finish uploading.");
+      return;
+    }
     if (working.current) return;
     working.current = true;
     setBusy(true);
@@ -292,12 +286,12 @@ export function Composer({
       // Deleted now, so closing the page cannot keep it; Undo saves the
       // content, which stays here, again.
       await removeSaved();
-      if (isEmpty(fields)) {
+      if (isEmpty(fieldsRef.current)) {
         onNotice("Draft discarded.");
         onClose();
         return;
       }
-      saved.current = { id: null, snapshot: "" };
+      resetSaved();
       onDiscard(restore);
     } catch {
       working.current = false;
@@ -305,93 +299,11 @@ export function Composer({
       setBusy(false);
     }
   }
-  async function uploadOne(file: File) {
-    setUploading((count) => count + 1);
-    try {
-      const attachment = await mailClient.upload({
-        accountId,
-        name: file.name,
-        type: file.type || "application/octet-stream",
-        base64: await readBase64(file),
-      });
-      setFields((value) => ({
-        ...value,
-        attachments: [
-          ...value.attachments,
-          { blobId: attachment.blobId, name: file.name, size: file.size },
-        ],
-      }));
-      setStatus(`${file.name} attached (${formatSize(file.size)})`);
-    } catch {
-      setError(`Could not upload ${file.name}.`);
-    } finally {
-      setUploading((count) => count - 1);
-    }
-  }
-  const upload = (files: Iterable<File>) =>
-    Promise.all(Array.from(files, uploadOne));
   const latest = useRef({ send, upload, onMinimize, expanded, fields });
   useEffect(() => {
     latest.current = { send, upload, onMinimize, expanded, fields };
   });
-  // Native listeners keep the section a plain landmark for assistive tech.
-  const sectionRef = useCallback((section: HTMLElement | null) => {
-    if (!section) return undefined;
-    const controller = new AbortController();
-    const options = { signal: controller.signal };
-    section.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
-          if (!event.repeat) void latest.current.send();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          if (latest.current.expanded) setExpanded(false);
-          else latest.current.onMinimize(true);
-        }
-      },
-      options,
-    );
-    section.addEventListener(
-      "dragenter",
-      (event) => {
-        if (hasFiles(event)) setDragging(true);
-      },
-      options,
-    );
-    section.addEventListener(
-      "dragover",
-      (event) => {
-        if (!hasFiles(event) || !event.dataTransfer) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-      },
-      options,
-    );
-    section.addEventListener(
-      "dragleave",
-      (event) => {
-        if (
-          !(event.relatedTarget instanceof Node) ||
-          !section.contains(event.relatedTarget)
-        )
-          setDragging(false);
-      },
-      options,
-    );
-    section.addEventListener(
-      "drop",
-      (event) => {
-        if (!hasFiles(event) || !event.dataTransfer) return;
-        event.preventDefault();
-        setDragging(false);
-        void latest.current.upload(event.dataTransfer.files);
-      },
-      options,
-    );
-    return () => controller.abort();
-  }, []);
+  const sectionRef = useComposerSection(latest, setDragging, setExpanded);
 
   if (discarded) return null;
   const title = fields.subject || "New message";
@@ -402,6 +314,9 @@ export function Composer({
         busy={busy}
         onRestore={() => onMinimize(false)}
         onClose={() => {
+          // Restore the full composer so a blocked close can explain why.
+          if (closingError(fieldsRef.current, pending(), failedCount()))
+            onMinimize(false);
           void close();
         }}
       />
@@ -455,11 +370,12 @@ export function Composer({
               <span>From</span>
               <select
                 value={fields.from || from}
+                disabled={busy}
                 onChange={(event) =>
-                  setFields({
-                    ...fields,
+                  updateFields((value) => ({
+                    ...value,
                     from: event.target.value === from ? "" : event.target.value,
-                  })
+                  }))
                 }
               >
                 <option value={from}>{from}</option>
@@ -486,8 +402,9 @@ export function Composer({
               ref={toRef}
               id={`to-${state.key}`}
               value={fields.to}
+              disabled={busy}
               onChange={(event) =>
-                setFields({ ...fields, to: event.target.value })
+                updateFields((value) => ({ ...value, to: event.target.value }))
               }
               placeholder="Recipients, separated by commas"
               autoComplete="email"
@@ -496,6 +413,7 @@ export function Composer({
               <button
                 type="button"
                 className="compose-copies"
+                disabled={busy}
                 onClick={() => setShowCopies(true)}
               >
                 Cc Bcc
@@ -508,8 +426,12 @@ export function Composer({
                 <span>Cc</span>
                 <input
                   value={fields.cc}
+                  disabled={busy}
                   onChange={(event) =>
-                    setFields({ ...fields, cc: event.target.value })
+                    updateFields((value) => ({
+                      ...value,
+                      cc: event.target.value,
+                    }))
                   }
                 />
               </label>
@@ -517,8 +439,12 @@ export function Composer({
                 <span>Bcc</span>
                 <input
                   value={fields.bcc}
+                  disabled={busy}
                   onChange={(event) =>
-                    setFields({ ...fields, bcc: event.target.value })
+                    updateFields((value) => ({
+                      ...value,
+                      bcc: event.target.value,
+                    }))
                   }
                 />
               </label>
@@ -530,34 +456,66 @@ export function Composer({
               className="compose-subject"
               value={fields.subject}
               placeholder="Subject"
+              disabled={busy}
               onChange={(event) =>
-                setFields({ ...fields, subject: event.target.value })
+                updateFields((value) => ({
+                  ...value,
+                  subject: event.target.value,
+                }))
               }
             />
           </label>
-          <label className="visually-hidden" htmlFor={`body-${state.key}`}>
-            Message body
-          </label>
-          <textarea
-            ref={bodyRef}
-            id={`body-${state.key}`}
-            value={fields.textBody}
-            onChange={(event) =>
-              setFields({ ...fields, textBody: event.target.value })
+          <ComposerBody
+            onFiles={(files) => {
+              void upload(files);
+            }}
+            html={fields.htmlBody}
+            originalHtml={initial.htmlBody}
+            conversionRequired={conversionRequired}
+            editable={!busy}
+            onPasteError={setError}
+            onReady={setBodyRef}
+            onConvert={() => {
+              const htmlBody = serializeComposerDoc(
+                parseComposerHtml(initial.htmlBody),
+              );
+              updateFields((value) => ({
+                ...value,
+                htmlBody,
+                textBody: htmlToText(htmlBody),
+                bodyEdited: true,
+              }));
+              focusConverted.current = true;
+              setConversionRequired(false);
+              setError("");
+            }}
+            onChange={(htmlBody, textBody) =>
+              updateFields((value) => ({
+                ...value,
+                htmlBody,
+                textBody,
+                bodyEdited: true,
+              }))
             }
-            placeholder="Write your message…"
           />
           <AttachmentList
             attachments={fields.attachments}
+            failed={failedUploads}
             uploading={uploading}
+            busy={busy}
             onRemove={(blobId) =>
-              setFields({
-                ...fields,
-                attachments: fields.attachments.filter(
+              updateFields((value) => ({
+                ...value,
+                attachments: value.attachments.filter(
                   (item) => item.blobId !== blobId,
                 ),
-              })
+              }))
             }
+            onRetry={retryUpload}
+            onRemoveFailed={removeFailedUpload}
+          />
+          <IncompleteRecipientsNotice
+            invalid={invalidRecipientFields(fields).length > 0}
           />
           {error && (
             <p className="compose-error" role="alert">
@@ -587,6 +545,7 @@ export function Composer({
             <input
               type="file"
               multiple
+              disabled={busy}
               onChange={(event) => {
                 const files = event.target.files;
                 if (files) void upload([...files]);

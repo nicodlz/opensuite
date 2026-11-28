@@ -495,6 +495,8 @@ async function loadUi() {
   const query = await import("@tanstack/react-query");
   const { ToastProvider } = await import("../src/ui/toast.tsx");
   const { EventEditor } = await import("../src/calendar/event-editor.tsx");
+  const { SessionBindingProvider } =
+    await import("../src/auth/session-boundary.tsx");
   const { useInvitations } =
     await import("../src/calendar/invitation-dialog.tsx");
   const { UnverifiedReplies } =
@@ -506,6 +508,7 @@ async function loadUi() {
     query,
     ToastProvider,
     EventEditor,
+    SessionBindingProvider,
     useInvitations,
     UnverifiedReplies,
   };
@@ -524,7 +527,11 @@ async function render(ui: Ui, client: Client, node: React.ReactNode) {
       ui.React.createElement(
         ui.query.QueryClientProvider,
         { client },
-        ui.React.createElement(ui.ToastProvider, null, node),
+        ui.React.createElement(
+          ui.SessionBindingProvider,
+          { value: "test-session" },
+          ui.React.createElement(ui.ToastProvider, null, node),
+        ),
       ),
     );
     await Promise.resolve();

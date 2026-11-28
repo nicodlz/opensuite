@@ -13,13 +13,24 @@ export const SessionResponseSchema = z
   .nullable();
 
 const id = z.string().min(1).max(200);
+// Hermes does not currently provide String.prototype.isWellFormed. URI
+// encoding rejects the same unpaired UTF-16 surrogates on every supported
+// client, while preserving valid Unicode names.
+function wellFormed(value: string): boolean {
+  try {
+    encodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 const name = z
   .string()
   .min(1)
   .max(255)
   .refine(
     (s) =>
-      s.isWellFormed() &&
+      wellFormed(s) &&
       !s.split("").some((c) => c.charCodeAt(0) < 32 || c === "/" || c === "\\"),
   );
 const parentId = id.nullable();

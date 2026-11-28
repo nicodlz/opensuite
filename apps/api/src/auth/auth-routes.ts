@@ -25,12 +25,16 @@ export function registerAuthRoutes(
     const limiter = createAuthLimiter();
     const handoffs = createHandoffRegistry();
     registerHandoff(app, identity, handoffs);
-    for (const route of ["/auth/*", "/api/auth/*"])
+    registerMusicHandoff(app, identity, handoffs);
+    registerBoundSession(app, identity);
+    for (const route of ["/auth/*", "/api/auth/*", "/bound/auth/*"])
       app.all(route, async (request, reply) => {
         const url = new URL(
-          request.url.startsWith("/api/auth/")
-            ? request.url
-            : `/api${request.url}`,
+          request.url.startsWith("/bound/auth/")
+            ? `/api${request.url.slice("/bound".length)}`
+            : request.url.startsWith("/api/auth/")
+              ? request.url
+              : `/api${request.url}`,
           identity.publicOrigin,
         );
         const path = url.pathname.replace(/^\/api(?=\/auth\/)/, "");
@@ -112,5 +116,99 @@ function registerHandoff(
         .send({ code: "UNAVAILABLE", message: "Sign-in handoff failed" });
     handoffs.bind(result.data.token, input.data.target);
     return reply.send({ token: result.data.token });
+  });
+}
+
+function registerMusicHandoff(
+  app: FastifyInstance,
+  identity: NonNullable<ServerDependencies["identity"]>,
+  handoffs: ReturnType<typeof createHandoffRegistry>,
+) {
+  const target = identity.productOrigins?.["music"];
+  if (!target) return;
+  app.post("/session/music/verify", async (request, reply) => {
+    void reply.header("cache-control", "private, no-store");
+    const input = z.object({ token: z.string().min(16).max(256) }).safeParse(request.body);
+    const reject = () => reply.code(401).send({ code: "UNAUTHORIZED", message: "Invalid sign-in link" });
+    if (request.headers.origin !== identity.publicOrigin || !input.success || !handoffs.consume(input.data.token, target))
+      return reject();
+    const response = await identity.handler(new Request(
+      new URL("/api/auth/one-time-token/verify", identity.publicOrigin),
+      {
+        method: "POST",
+        headers: { Origin: identity.publicOrigin, "Content-Type": "application/json" },
+        body: JSON.stringify(input.data),
+      },
+    ));
+    if (!response.ok) return reject();
+    const result = z.object({ user: z.object({ id: z.string(), email: z.email() }) })
+      .safeParse(await response.json().catch(() => null));
+    const cookies = response.headers.getSetCookie().map((value) => value.split(";", 1)[0] ?? "");
+    const cookie = cookies.find((value) => value.startsWith("__Host-opensuite.session_token="));
+    if (!result.success || !cookie) return reject();
+    const actor = await identity.actor?.(new Headers({ Cookie: cookie }));
+    if (actor?.id !== result.data.user.id) return reject();
+    return reply.send(result.data);
+  });
+}
+
+/** Returns only public session information and a non-authenticating session tag. */
+function registerBoundSession(
+  app: FastifyInstance,
+  identity: NonNullable<ServerDependencies["identity"]>,
+) {
+  app.get("/session/bound", async (request, reply) => {
+    void reply.header("cache-control", "private, no-store");
+    const headers = new Headers();
+    if (request.headers.cookie) headers.set("cookie", request.headers.cookie);
+    const actor = (await identity.actor?.(headers)) ?? null;
+    if (actor === null) return reply.send(null);
+    const binding = identity.sessionBinding?.(actor) ?? null;
+    if (binding === null)
+      return reply
+        .code(503)
+        .send({ code: "UNAVAILABLE", message: "Session binding unavailable" });
+    const response = await identity.handler(
+      new Request(
+        new URL(
+          "/api/auth/get-session?disableCookieCache=true",
+          identity.publicOrigin,
+        ),
+        { headers },
+      ),
+    );
+    if (!response.ok)
+      return reply
+        .code(503)
+        .send({ code: "UNAVAILABLE", message: "Session unavailable" });
+    const data = z
+      .object({
+        user: z.object({
+          id: z.string(),
+          email: z.email(),
+          twoFactorEnabled: z.boolean().optional(),
+        }),
+        session: z.object({ id: z.string() }),
+      })
+      .nullable()
+      .safeParse(await response.json().catch(() => null));
+    if (
+      !data.success ||
+      data.data === null ||
+      data.data.user.id !== actor.id ||
+      data.data.session.id !== actor.sessionId
+    )
+      return reply
+        .code(401)
+        .send({ code: "UNAUTHORIZED", message: "Session changed" });
+    return reply.send({
+      user: {
+        email: data.data.user.email,
+        ...(data.data.user.twoFactorEnabled === undefined
+          ? {}
+          : { twoFactorEnabled: data.data.user.twoFactorEnabled }),
+      },
+      binding,
+    });
   });
 }

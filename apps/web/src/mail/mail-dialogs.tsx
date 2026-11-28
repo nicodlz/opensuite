@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
+import { TextField } from "../ui/text-field.tsx";
 import { plural } from "./model.ts";
 
 const shortcuts = [
@@ -19,6 +20,71 @@ const shortcuts = [
   ["Search", "/"],
   ["Show shortcuts", "?"],
 ] as const;
+
+export function NewFolderDialog({
+  open,
+  pending,
+  error,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  pending: boolean;
+  error: string | null;
+  onClose: () => void;
+  onCreate: (name: string) => void;
+}) {
+  const [name, setName] = React.useState("");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) onClose();
+      }}
+    >
+      <DialogContent
+        title="New folder"
+        description="Create a folder for your mail."
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = name.trim();
+            if (trimmed && !pending) onCreate(trimmed);
+          }}
+        >
+          <TextField
+            label="Folder name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={255}
+            required
+            disabled={pending}
+            data-autofocus
+          />
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="dialog-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onClose}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending || !name.trim()}>
+              {pending ? "Creating…" : "Create folder"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Confirms the permanent deletion of `threadIds`, while it is not null. */
 export function ConfirmDelete({

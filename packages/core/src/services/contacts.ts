@@ -1,5 +1,6 @@
 import {
   contactEmailKey,
+  ContactPhoneUpdateError,
   type ContactContent,
   type ContactRecord,
   type ContactCodec,
@@ -191,10 +192,17 @@ class ContactsCore {
         input.contactId,
         "mayWrite",
       );
+      let patch: Record<string, unknown>;
+      try {
+        patch = this.codec.patch(card, input.contact);
+      } catch (error) {
+        if (error instanceof ContactPhoneUpdateError) return fail("validation");
+        throw error;
+      }
       const result = value(
         await c.client.contacts.setContact(c.session, c.id, {
           ifInState: input.state,
-          update: { [card.id]: this.codec.patch(card, input.contact) },
+          update: { [card.id]: patch },
         }),
       );
       if (!result.updated || !Object.hasOwn(result.updated, card.id))

@@ -1,4 +1,3 @@
-import { addressesClient } from "../addresses/client.ts";
 import * as React from "react";
 import type {
   DraftContent,
@@ -15,28 +14,28 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { aliasesClient } from "../aliases/client.ts";
+import type { aliasesClient } from "../aliases/client.ts";
+import { useMailSupportingClients } from "./supporting-clients.ts";
 import { canSendFrom, recipientAddresses } from "../aliases/model.ts";
 import { AppShell, SidebarItem } from "../shell/app-shell.tsx";
 import { Button } from "../ui/button.tsx";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { useMailBack } from "./back-navigation.ts";
-import { accountId, mailClient, mailKey } from "./client.ts";
+import { accountId, useMailClient, mailKey } from "./client.ts";
 import { Composer, type ComposerState } from "./composer.tsx";
 import { conversationFocus, restingFocus, useFocusAfter } from "./focus.ts";
 import { emptyDraft, plural, replyDraft } from "./model.ts";
 import { Conversation } from "./conversation.tsx";
-import { ConfirmDelete, ShortcutHelp } from "./mail-dialogs.tsx";
+import {
+  ConfirmDelete,
+  NewFolderDialog,
+  ShortcutHelp,
+} from "./mail-dialogs.tsx";
 import { ReadingPane } from "./reading-pane.tsx";
+import { MoveMenu } from "./reading-toolbar.tsx";
 import { SearchFilters } from "./search-filters.tsx";
 import { ThreadRow } from "./thread-list.tsx";
 import { useUndoOffer } from "./undo.ts";
-
-// Alias lookups are optional in Mail. Handle failures before they reach the
-// global query error handler, which otherwise redirects on a 401.
-const listSenders = () => aliasesClient.list({}).catch(() => []);
-const matchRecipients = (addresses: string[]) =>
-  aliasesClient.match({ addresses }).catch(() => []);
 
 const key = mailKey;
 const threadKey = (id: string) => [...key, "thread", id] as const;
@@ -83,6 +82,11 @@ const without = (set: ReadonlySet<string>, item: string) =>
   new Set([...set].filter((value) => value !== item));
 
 export function MailPage() {
+  const mailClient = useMailClient();
+  const { aliases, addresses: addressClient } = useMailSupportingClients();
+  const listSenders = () => aliases.list({}).catch(() => []);
+  const matchRecipients = (addresses: string[]) =>
+    aliases.match({ addresses }).catch(() => []);
   const queryClient = useQueryClient();
   const [selectedFolder, setFolder] = useState("");
   const [search, setSearch] = useState("");
@@ -113,6 +117,8 @@ export function MailPage() {
   // Composers hidden while discarding them can be undone.
   const [discarded, setDiscarded] = useState<ReadonlySet<string>>(new Set());
   const [help, setHelp] = useState(false);
+  const [newFolder, setNewFolder] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrap = useRef<HTMLDivElement>(null);
@@ -133,6 +139,36 @@ export function MailPage() {
     refetchInterval: 60_000,
   });
   const boxes = mailboxes.data?.mailboxes ?? [];
+  const createFolder = useMutation({
+    mutationFn: (name: string) => mailClient.createMailbox({ accountId, name }),
+    retry: false,
+    onSuccess: ({ id }, name) => {
+      queryClient.setQueryData<{ mailboxes: typeof boxes }>(
+        [...key, "mailboxes"],
+        (previous) => ({
+          mailboxes: [
+            ...(previous?.mailboxes ?? []).filter((box) => box.id !== id),
+            { id, name, role: "custom", total: 0, unread: 0 },
+          ],
+        }),
+      );
+      setFolderError(null);
+      setNewFolder(false);
+      selectFolder(id);
+      void queryClient.invalidateQueries({ queryKey: [...key, "mailboxes"] });
+    },
+    onError: (error) => {
+      const code = "code" in error ? error.code : undefined;
+      setFolderError(
+        code === "VALIDATION"
+          ? "This name is invalid or already in use. Try another name."
+          : code === "FORBIDDEN"
+            ? "You do not have permission to create this folder."
+            : "Could not confirm whether the folder was created. Check the folder list before trying again.",
+      );
+      void queryClient.invalidateQueries({ queryKey: [...key, "mailboxes"] });
+    },
+  });
   const folder =
     selectedFolder || boxes.find((item) => item.role === "inbox")?.id || "";
   const current = boxes.find((item) => item.id === folder);
@@ -165,7 +201,7 @@ export function MailPage() {
   const setChecked = (ids: ReadonlySet<string>) => setSelection({ view, ids });
   const fetchThread = useCallback(
     (threadId: string) => mailClient.thread({ accountId, threadId }),
-    [],
+    [mailClient],
   );
   const detail = useQuery({
     queryKey: threadKey(selected ?? ""),
@@ -181,7 +217,7 @@ export function MailPage() {
   });
   const mailboxAddresses = useQuery({
     queryKey: ["addresses"],
-    queryFn: () => addressesClient.list({}),
+    queryFn: () => addressClient.list({}),
     retry: false,
     staleTime: 30_000,
   });
@@ -266,18 +302,24 @@ export function MailPage() {
         setReading(true);
       }
       notify({
-        message: "Could not update the conversation. Please try again.",
+        message:
+          variables.change.type === "move"
+            ? "Could not confirm the move. Refresh the folders before trying again."
+            : "Could not update the conversation. Please try again.",
       });
     },
     onSettled: (_data, _error, { change }) => {
       void queryClient.invalidateQueries({ queryKey: [...key, "mailboxes"] });
       if (change.type !== "read" && change.type !== "star")
         void queryClient.invalidateQueries({ queryKey: [...key, "threads"] });
+      if (change.type === "move")
+        void queryClient.invalidateQueries({ queryKey: [...key, "thread"] });
     },
   });
 
   function perform(threadIds: string[], change: MailAction) {
     if (!threadIds.length) return;
+    if (change.type === "move") change = { ...change, fromMailboxId: folder };
     if (!removes(change)) {
       action.mutate({ threadIds, change });
       return;
@@ -317,7 +359,15 @@ export function MailPage() {
         restingFocus(listRef.current),
       { follow: true },
     );
-    if (change.type === "delete") {
+    if (
+      change.type === "delete" ||
+      (change.type === "move" &&
+        list.some(
+          (thread) =>
+            threadIds.includes(thread.id) &&
+            thread.mailboxIds.includes(change.mailboxId),
+        ))
+    ) {
       notify({ message });
       return;
     }
@@ -330,7 +380,14 @@ export function MailPage() {
           if (ok)
             action.mutate({
               threadIds,
-              change: { type: "move", mailboxId: from },
+              change:
+                change.type === "move"
+                  ? {
+                      type: "move",
+                      mailboxId: from,
+                      fromMailboxId: change.mailboxId,
+                    }
+                  : { type: "move", mailboxId: from },
             });
           return undefined;
         });
@@ -633,7 +690,15 @@ export function MailPage() {
               onClick={() => selectFolder(item.id)}
             />
           ))}
-          {custom.length > 0 && <p className="shell-nav-heading">Labels</p>}
+          <p className="shell-nav-heading">Folders</p>
+          <SidebarItem
+            icon="plus"
+            label="New folder"
+            onClick={() => {
+              setFolderError(null);
+              setNewFolder(true);
+            }}
+          />
           {custom.map((item) => (
             <SidebarItem
               key={item.id}
@@ -756,6 +821,12 @@ export function MailPage() {
             {checked.size > 0 ? (
               <div className="bulk-actions">
                 <span>{checked.size} selected</span>
+                <MoveMenu
+                  folder={current}
+                  mailboxes={boxes}
+                  label="Move selected to folder"
+                  onAction={(change) => perform([...checked], change)}
+                />
                 <button
                   type="button"
                   className="tool-button"
@@ -1128,6 +1199,18 @@ export function MailPage() {
         onCancel={() => setConfirmDelete(null)}
         onConfirm={(ids) => perform(ids, { type: "delete" })}
       />
+      {newFolder && (
+        <NewFolderDialog
+          open
+          pending={createFolder.isPending}
+          error={folderError}
+          onClose={() => setNewFolder(false)}
+          onCreate={(name) => {
+            setFolderError(null);
+            createFolder.mutate(name);
+          }}
+        />
+      )}
       <ShortcutHelp open={help} onOpenChange={setHelp} />
     </AppShell>
   );

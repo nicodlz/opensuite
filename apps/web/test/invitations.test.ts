@@ -210,6 +210,8 @@ async function load() {
   const router = await import("@tanstack/react-router");
   const { ToastProvider } = await import("../src/ui/toast.tsx");
   const { InvitationCard } = await import("../src/mail/invitation-card.tsx");
+  const { SessionBindingProvider } =
+    await import("../src/auth/session-boundary.tsx");
   const mail = await import("../src/dev-data/mail.ts");
   const calendar = await import("../src/dev-data/calendar.ts");
   return {
@@ -219,6 +221,7 @@ async function load() {
     router,
     ToastProvider,
     InvitationCard,
+    SessionBindingProvider,
     mail,
     calendar,
   };
@@ -288,7 +291,11 @@ async function mount(app: App, client: Client, ids: string[]) {
         React.createElement(
           app.ToastProvider,
           null,
-          React.createElement(router.RouterProvider, { router: routes }),
+          React.createElement(
+            app.SessionBindingProvider,
+            { value: "test-session" },
+            React.createElement(router.RouterProvider, { router: routes }),
+          ),
         ),
       ),
     );
@@ -525,7 +532,14 @@ describe("invitation card", () => {
     const original = card("Invitation: Product sync");
     await click(app, button(original, "Accept"));
     await shows(app, "a newer version was already handled");
-    expect(button(original, "Reload invitation")).toBeDefined();
+    await until(
+      app,
+      () =>
+        Boolean(
+          findButton(card("Invitation: Product sync"), "Reload invitation"),
+        ),
+      "Reload invitation button",
+    );
   });
 
   it("keeps an uncertain result open until its status is checked", async () => {

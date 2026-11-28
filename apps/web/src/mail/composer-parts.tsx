@@ -3,6 +3,16 @@ import { Icon } from "../ui/icons.tsx";
 import { plural } from "./model.ts";
 
 export type Attachment = { blobId: string; name: string; size?: number };
+export type FailedAttachment = { id: number; file: File };
+
+export function IncompleteRecipientsNotice({ invalid }: { invalid: boolean }) {
+  return invalid ? (
+    <p className="compose-error" role="note">
+      Incomplete or invalid addresses are not saved. Complete them before
+      closing.
+    </p>
+  ) : null;
+}
 
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${String(bytes)} B`;
@@ -49,14 +59,22 @@ export function MinimizedComposer({
 /** Attached files and uploads in progress; nothing when there are none. */
 export function AttachmentList({
   attachments,
+  failed,
   uploading,
+  busy,
   onRemove,
+  onRetry,
+  onRemoveFailed,
 }: {
   attachments: Attachment[];
+  failed: FailedAttachment[];
   uploading: number;
+  busy: boolean;
   onRemove: (blobId: string) => void;
+  onRetry: (attachment: FailedAttachment) => void;
+  onRemoveFailed: (id: number) => void;
 }) {
-  if (!attachments.length && !uploading) return null;
+  if (!attachments.length && !failed.length && !uploading) return null;
   return (
     <ul className="compose-attachments" aria-label="Attachments">
       {attachments.map((item) => (
@@ -67,7 +85,33 @@ export function AttachmentList({
           <button
             type="button"
             aria-label={`Remove ${item.name}`}
+            disabled={busy}
             onClick={() => onRemove(item.blobId)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </li>
+      ))}
+      {failed.map((item) => (
+        <li key={`failed-${String(item.id)}`}>
+          <Icon name="paperclip" size={14} />
+          <span title={item.file.name}>{item.file.name}</span>
+          <small>Upload failed</small>
+          <button
+            type="button"
+            aria-label={`Retry ${item.file.name}`}
+            title="Retry upload"
+            disabled={busy || uploading > 0}
+            onClick={() => onRetry(item)}
+          >
+            <Icon name="repeat" size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label={`Remove failed ${item.file.name}`}
+            title="Remove failed attachment"
+            disabled={busy || uploading > 0}
+            onClick={() => onRemoveFailed(item.id)}
           >
             <Icon name="close" size={14} />
           </button>

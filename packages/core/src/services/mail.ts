@@ -1,4 +1,5 @@
 import {
+  MailboxNameSchema,
   type DraftContent,
   type MailAction,
   type Mailbox,
@@ -45,6 +46,8 @@ function summary(
 }
 const role = (list: Mailbox[], name: Mailbox["role"]) =>
   list.find((box) => box.role === name)?.id ?? fail("not_found");
+const mailboxPointer = (id: string) =>
+  id.replaceAll("~", "~0").replaceAll("/", "~1");
 function actionPatch(
   c: MailConnection,
   email: Email,
@@ -55,6 +58,12 @@ function actionPatch(
     return {
       [`keywords/${action.type === "read" ? "$seen" : "$flagged"}`]:
         action.value ? true : null,
+    };
+  }
+  if (action.type === "move" && action.fromMailboxId !== undefined) {
+    return {
+      [`mailboxIds/${mailboxPointer(action.fromMailboxId)}`]: null,
+      [`mailboxIds/${mailboxPointer(action.mailboxId)}`]: true,
     };
   }
   const custom = customIds(list);
@@ -92,7 +101,9 @@ async function executeAction(
 ) {
   const { targets, action, list } = input;
   const current =
-    action.type !== "delete" && input.guarded
+    action.type !== "delete" &&
+    (input.guarded ||
+      (action.type === "move" && action.fromMailboxId !== undefined))
       ? value(
           await c.client.emails(
             c.session,
@@ -104,6 +115,13 @@ async function executeAction(
   if (
     current &&
     (current.notFound.length || current.list.length !== targets.length)
+  )
+    return fail("conflict");
+  const source = action.type === "move" ? action.fromMailboxId : undefined;
+  if (
+    current &&
+    source !== undefined &&
+    current.list.some((email) => !email.mailboxIds[source])
   )
     return fail("conflict");
   const updates =
@@ -322,6 +340,15 @@ export function createMailService(dependencies: {
       run(async () => ({
         mailboxes: await boxes(await connect(actor, accountId)),
       })),
+    createMailbox: (actor: Actor, accountId: string, name: string) =>
+      run(async () => {
+        const parsed = MailboxNameSchema.safeParse(name);
+        if (!parsed.success) return fail("validation");
+        const c = await connect(actor, accountId);
+        return value(
+          await c.client.createMailbox(c.session, c.id, parsed.data),
+        );
+      }),
     threads: (actor: Actor, accountId: string, options: ThreadOptions) =>
       run(async () => {
         const c = await connect(actor, accountId);
@@ -417,17 +444,28 @@ export function createMailService(dependencies: {
           return fail("not_found");
         if (
           action.type === "move" &&
-          !list.some((item) => item.id === action.mailboxId)
+          (!list.some((item) => item.id === action.mailboxId) ||
+            (action.fromMailboxId !== undefined &&
+              !list.some((item) => item.id === action.fromMailboxId)))
         )
           return fail("not_found");
+        if (action.type === "move" && action.fromMailboxId === action.mailboxId)
+          return fail("validation");
         if (
           action.type === "labels" &&
           action.labels.some((id) => !customIds(list).has(id))
         )
           return fail("validation");
-        const targets = messageIds
+        const selected = messageIds
           ? all.filter((item) => messageIds.includes(item.id))
           : all;
+        const source =
+          action.type === "move" ? action.fromMailboxId : undefined;
+        const targets =
+          source === undefined
+            ? selected
+            : selected.filter((item) => item.mailboxIds[source]);
+        if (!targets.length) return fail("conflict");
         const guardedIds = targets
           .filter(
             (item) =>

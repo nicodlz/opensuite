@@ -22,7 +22,10 @@ export const fakeAuth: AuthClient = {
     Promise.resolve(
       signedOut()
         ? null
-        : { user: { email: "you@example.test", twoFactorEnabled: enabled() } },
+        : {
+            binding: "synthetic-session",
+            user: { email: "you@example.test", twoFactorEnabled: enabled() },
+          },
     ),
   signIn(email, password) {
     const extra: unknown = JSON.parse(

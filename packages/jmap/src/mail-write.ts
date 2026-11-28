@@ -43,6 +43,21 @@ function tagEnvelope(
 }
 
 export class MailWriteClient extends MailReadClient {
+  async createMailbox(
+    session: Session,
+    accountId: string,
+    name: string,
+  ): Promise<JmapResult<{ id: string }>> {
+    const method = "Mailbox/set";
+    const result = await this.transport.call(
+      session.apiUrl,
+      method,
+      { accountId, create: { item: { name, parentId: null } } },
+      usingMail,
+      SetSchema(z.object({ id: z.string().min(1) })),
+    );
+    return createdItem(method, result);
+  }
   async createEmail(
     session: Session,
     accountId: string,

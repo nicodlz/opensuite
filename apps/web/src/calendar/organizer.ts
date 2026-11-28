@@ -7,13 +7,12 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { addressesClient } from "../addresses/client.ts";
-import { aliasesClient } from "../aliases/client.ts";
+import { useMailSupportingClients } from "../mail/supporting-clients.ts";
 import { canSendFrom } from "../aliases/model.ts";
 import {
   accountId as mailAccountId,
   invitationsClient,
-  mailClient,
+  useMailClient,
   mailKey,
 } from "../mail/client.ts";
 import { accountId } from "./client.ts";
@@ -62,9 +61,12 @@ export function useGuestStatus(event: CalendarEvent | undefined) {
 }
 
 // Alias lookups are optional, as in Mail: failures leave the other addresses.
-const listAliases = () => aliasesClient.list({}).catch(() => []);
 /** Addresses this account may send from: its own, then ready extra ones. */
 export function useSenders() {
+  const mailClient = useMailClient();
+  const { aliases: aliasesClient, addresses: addressesClient } =
+    useMailSupportingClients();
+  const listAliases = () => aliasesClient.list({}).catch(() => []);
   const identity = useQuery({
     queryKey: [...mailKey, "identity"],
     queryFn: () => mailClient.identity({ accountId: mailAccountId }),

@@ -907,18 +907,34 @@ body:has(.compose-dock .composer) .toast-viewport {
 .compose-copies:hover {
   color: var(--accent);
 }
-.compose-fields textarea {
+.compose-fields .compose-body {
   flex: 1;
   min-height: 120px;
   padding: 14px 0;
   border: 0;
   outline: 0;
-  resize: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: 15px;
   line-height: 1.6;
+}
+.compose-body .ProseMirror {
+  min-height: 120px;
+  outline: none;
+}
+.compose-body .ProseMirror:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.compose-body
+  .ProseMirror
+  > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  color: var(--muted);
+  content: "Write your message…";
+  pointer-events: none;
 }
 .compose-attachments {
   display: flex;

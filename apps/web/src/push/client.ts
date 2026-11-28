@@ -13,8 +13,25 @@ export const pushClient: ContractRouterClient<typeof contract> =
     new OpenAPILink(contract, { url: `${window.location.origin}/api` }),
   );
 /** Remove server records for this session across origins and this origin's browser endpoints before signing out. */
-export async function clearPushOnSignOut() {
-  if (!import.meta.env.DEV) await pushClient.push.clearSession({});
+export async function clearPushOnSignOut(
+  binding?: string,
+  onUnauthorized?: () => void,
+) {
+  const client =
+    binding && !import.meta.env.DEV
+      ? createORPCClient<ContractRouterClient<typeof contract>>(
+          new OpenAPILink(contract, {
+            url: `${window.location.origin}/api/bound`,
+            headers: { "x-opensuite-session-binding": binding },
+            fetch: async (request, init) => {
+              const response = await fetch(request, init);
+              if (response.status === 401) onUnauthorized?.();
+              return response;
+            },
+          }),
+        )
+      : pushClient;
+  if (!import.meta.env.DEV) await client.push.clearSession({});
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
   const registrations = await navigator.serviceWorker.getRegistrations();
   await Promise.all(
@@ -36,7 +53,7 @@ export async function clearPushOnSignOut() {
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         if (!import.meta.env.DEV)
-          await pushClient.push.unsubscribe({
+          await client.push.unsubscribe({
             product,
             endpoint: subscription.endpoint,
           });

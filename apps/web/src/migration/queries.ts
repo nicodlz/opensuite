@@ -1,8 +1,8 @@
 import { useQuery, type NetworkMode } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { auth } from "../auth/client.ts";
-import { calendarClient } from "../calendar/client.ts";
-import { mailClient } from "../mail/client.ts";
+import { useBoundSession } from "../auth/session-boundary.tsx";
+import { useBoundCalendarsClient } from "../calendar/client.ts";
+import { useMailClient } from "../mail/client.ts";
 import {
   accountId,
   useMigrationClients,
@@ -24,11 +24,7 @@ const pollActive = (query: {
 
 /** Signed-in address; migration data is cached under it and nowhere else. */
 export function useSessionEmail() {
-  return useQuery({
-    queryKey: ["auth", "session"],
-    queryFn: () => auth.session(),
-    retry: false,
-  }).data?.user.email;
+  return useBoundSession()?.user.email;
 }
 export function useMigrationKey() {
   const email = useSessionEmail();
@@ -64,6 +60,7 @@ export function useMigrationLists({ enabled = true, poll = true } = {}) {
 
 /** Mailboxes that can receive imported mail (drafts cannot). */
 export function useMailboxes() {
+  const mailClient = useMailClient();
   const { email, key } = useMigrationKey();
   return useQuery({
     queryKey: [...key, "mailboxes"],
@@ -76,6 +73,7 @@ export function useMailboxes() {
 }
 export function useCalendars() {
   const { email, key } = useMigrationKey();
+  const calendarClient = useBoundCalendarsClient();
   return useQuery({
     queryKey: [...key, "calendars"],
     queryFn: () => calendarClient.calendars({ accountId }),

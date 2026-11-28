@@ -182,7 +182,7 @@ const AuthEnvironment = z.object({
   STALWART_MANAGEMENT_PASSWORD_FILE: z.string().min(1),
 });
 
-const productNames = ["mail", "drive", "calendar", "vault"] as const;
+const productNames = ["mail", "drive", "calendar", "vault", "music"] as const;
 export type ProductName = (typeof productNames)[number];
 /**
  * Parses application origins and the optional `vault=https://vault.example` vault.

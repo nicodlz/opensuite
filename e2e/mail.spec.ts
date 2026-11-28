@@ -212,7 +212,7 @@ test("multiple drafts can be saved, reopened and sent with an attachment", async
   await page.getByRole("button", { name: /Drafts/ }).click();
   await page.getByRole("button", { name: /A saved draft/ }).click();
   const restored = page.getByRole("region", { name: "Compose message" });
-  await expect(restored.getByLabel("Message body")).toHaveValue(
+  await expect(restored.getByLabel("Message body")).toHaveText(
     "Here is the file.",
   );
   await restored.getByRole("button", { name: "Maximize draft" }).click();
@@ -236,10 +236,10 @@ test("reply-to and HTML-only forwarding", async ({ page }) => {
   await page.keyboard.press("f");
   await expect(
     composer.getByLabel("Message body", { exact: true }),
-  ).toHaveValue(/Are you free to catch up this weekend\?/);
+  ).toContainText(/Are you free to catch up this weekend\?/);
   await expect(
     composer.getByLabel("Message body", { exact: true }),
-  ).not.toHaveValue(/<p>/);
+  ).not.toContainText(/<p>/);
 });
 
 test("plain-text messages preserve literal markup and line breaks", async ({
@@ -519,7 +519,7 @@ for (const [device, viewport] of devices)
     }
     // Z restores the draft and saves it again.
     await page.keyboard.press("z");
-    await expect(body).toHaveValue("Some words worth keeping");
+    await expect(body).toHaveText("Some words worth keeping");
     await expect(body).toBeFocused();
     if (device === "desktop") await expect(savedDraft).toBeVisible();
 
@@ -529,7 +529,7 @@ for (const [device, viewport] of devices)
     await expect(composer).toHaveCount(0);
     await page.keyboard.press("F8");
     await page.keyboard.press("Enter");
-    await expect(body).toHaveValue("Some words worth keeping");
+    await expect(body).toHaveText("Some words worth keeping");
     await expect(body).toBeFocused();
     await composer.getByRole("button", { name: "Discard draft" }).focus();
     await page.keyboard.press("Enter");

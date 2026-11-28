@@ -105,7 +105,7 @@ prepare_stream_tool() {
   compose run --rm --no-deps -T backup-restic 'cp /usr/bin/restic /stage/restic' >&2
 }
 # A trailing slash makes the rclone source a directory/prefix rather than a sibling.
-objects() { # manifest|preflight|restore|size, mail|drive, force
+objects() { # cache|manifest|preflight|restore|size, mail|drive, force
   direction=$1 kind=$2 object_force=${3:-0}
   if [ "$kind" = mail ]; then
     if [ "${MAIL_BLOB_STORE:-local}" != s3 ]; then [ "$direction" != size ] || echo 0; return 0; fi
@@ -126,6 +126,10 @@ objects() { # manifest|preflight|restore|size, mail|drive, force
     [ -n "$bytes" ] && [ "${#bytes}" -le 15 ] || { echo 'backup: invalid object size' >&2; return 1; }
     echo "$bytes"
     return 0
+  fi
+  if [ "$direction" = cache ]; then
+    compose run --rm --no-deps -T backup-cache "$kind" "$bucket" "$prefix" "$(basename "$BACKUP_STAGE")" >&2
+    return
   fi
   if [ "$direction" = manifest ]; then
     compose run --rm --no-deps -T backup-objects 'exec rclone hashsum SHA256 "$1" --download --checkers 1 --output-file "$2"' sh "$remote" "/stage/data/config/objects-$kind.sha256" >&2
