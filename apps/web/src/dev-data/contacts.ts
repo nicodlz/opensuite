@@ -74,7 +74,7 @@ function parse(vcard: string): Parsed[] {
       return name ? { contact: { name, emails }, warnings: [] } : { contact: null, warnings: ["Fiche sans nom"] };
     });
 }
-const serialize = (list: ContactContent[]) =>
+const serialize = (list: Pick<ContactContent, "name" | "emails">[]) =>
   list
     .map((contact) =>
       ["BEGIN:VCARD", "VERSION:4.0", `FN:${contact.name}`, ...contact.emails.map((email) => `EMAIL:${email}`), "END:VCARD"].join("\r\n"),
