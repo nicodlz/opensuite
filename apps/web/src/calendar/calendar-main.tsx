@@ -151,7 +151,6 @@ export function CalendarMain(props: Props) {
       {!phone && (
         <CalendarToolbar
           view={nav.view}
-          compact={nav.compact}
           title={props.title}
           syncing={props.syncing}
           onToday={props.onToday}
@@ -178,7 +177,7 @@ export function CalendarMain(props: Props) {
           ref={surfaceRef}
           tabIndex={-1}
           className={`cal-surface cal-surface-${nav.view}`}
-          aria-label={`${viewLabel(nav.view, nav.compact)} : ${props.title}`}
+          aria-label={`${viewLabel(nav.view)} : ${props.title}`}
           aria-busy={events.isPending}
         >
           {results.open ? (
@@ -196,7 +195,7 @@ export function CalendarMain(props: Props) {
           {!results.open && !events.isPending && inRange.length === 0 && (
             <PeriodEmpty
               query={props.search}
-              period={thisPeriod(nav.view, nav.compact)}
+              period={thisPeriod(nav.view)}
               grid={nav.view !== "agenda"}
               hidden={events.isError}
               onSearch={results.show}

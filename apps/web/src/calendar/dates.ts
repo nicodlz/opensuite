@@ -4,7 +4,8 @@ import type { CalendarEvent } from "@opensuite/contracts";
 // the browser's local time zone.
 
 /** The planning ("agenda") lists the events of one month, day by day. */
-export type CalendarView = "day" | "week" | "month" | "agenda";
+/** "three" shows three days from the selected one, for phones. */
+export type CalendarView = "day" | "three" | "week" | "month" | "agenda";
 
 export function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());

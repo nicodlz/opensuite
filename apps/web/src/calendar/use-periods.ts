@@ -18,18 +18,10 @@ import { withTiming, type Period, type Periods } from "./view-types.ts";
 
 const staleTime = 30_000;
 
-type Place = Pick<CalendarNav, "view" | "anchor" | "compact" | "firstDay">;
+type Place = Pick<CalendarNav, "view" | "anchor" | "firstDay">;
 
-function rangeAt(
-  { view, anchor, compact, firstDay }: Place,
-  direction: number,
-) {
-  return visibleRange(
-    view,
-    shiftVisible(view, anchor, direction, compact),
-    firstDay,
-    compact,
-  );
+function rangeAt({ view, anchor, firstDay }: Place, direction: number) {
+  return visibleRange(view, shiftVisible(view, anchor, direction), firstDay);
 }
 
 function useRangeEvents(range: DateRange, enabled: boolean) {
@@ -68,14 +60,14 @@ export function usePeriods({
     staleTime,
     refetchInterval: false,
   });
-  const { view, anchor, compact, firstDay } = nav;
+  const { view, anchor, firstDay } = nav;
   const previousRange = useMemo(
-    () => rangeAt({ view, anchor, compact, firstDay }, -1),
-    [view, anchor, compact, firstDay],
+    () => rangeAt({ view, anchor, firstDay }, -1),
+    [view, anchor, firstDay],
   );
   const nextRange = useMemo(
-    () => rangeAt({ view, anchor, compact, firstDay }, 1),
-    [view, anchor, compact, firstDay],
+    () => rangeAt({ view, anchor, firstDay }, 1),
+    [view, anchor, firstDay],
   );
   const previous = useRangeEvents(previousRange, neighbors);
   const next = useRangeEvents(nextRange, neighbors);

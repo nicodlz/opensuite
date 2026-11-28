@@ -73,22 +73,28 @@ const period = (page: Page) =>
 async function open(page: Page) {
   await page.clock.setFixedTime(now);
   await page.goto("/calendar");
-  await page.getByRole("button", { name: "Jour", exact: true }).click();
-  await expect(period(page)).toHaveText("mercredi 25 novembre 2026");
+  await page.getByRole("button", { name: "3 jours", exact: true }).click();
+  await expect(period(page)).toHaveText(/^25\D+27 nov\. 2026$/);
 }
 
-test("a swipe moves between days and the bottom bar switches views", async ({
+test("a swipe moves between periods and the bottom bar switches views", async ({
   page,
 }) => {
   await open(page);
   const touch = await finger(page);
   await touch.swipe([300, 500], [60, 500]);
-  await expect(period(page)).toHaveText("jeudi 26 novembre 2026");
+  await expect(period(page)).toHaveText(/^28\D+30 nov\. 2026$/);
   await touch.swipe([60, 500], [330, 500]);
-  await expect(period(page)).toHaveText("mercredi 25 novembre 2026");
-  // A short swipe springs back to the same day.
+  await expect(period(page)).toHaveText(/^25\D+27 nov\. 2026$/);
+  // A short swipe springs back to the same days.
   await touch.swipe([250, 500], [210, 500]);
-  await expect(period(page)).toHaveText("mercredi 25 novembre 2026");
+  await expect(period(page)).toHaveText(/^25\D+27 nov\. 2026$/);
+  // Phones have no single day view; the week shows all seven days.
+  await expect(
+    page.getByRole("button", { name: "Jour", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Semaine", exact: true }).click();
+  await expect(period(page)).toHaveText(/^23\D+29 nov\. 2026$/);
   await page.getByRole("button", { name: "Mois", exact: true }).click();
   await expect(period(page)).toHaveText("novembre 2026");
 });
@@ -140,6 +146,7 @@ test("pinching changes the hour height; a long press moves an event", async ({
   expect(Number.parseInt(await hour(), 10)).toBeGreaterThan(80);
   const chip = page
     .locator(".cal-panel[data-current] .cal-event-timed")
+    .filter({ hasText: "stand-up" })
     .first();
   const box = await chip.boundingBox();
   if (!box) throw new Error("No event to move");

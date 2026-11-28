@@ -2,8 +2,10 @@ import process from "node:process";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CalendarEvent } from "@opensuite/contracts";
 import {
+  fitView,
   periodName,
   shiftVisible,
+  stepLabel,
   thisPeriod,
   viewLabel,
   viewTitle,
@@ -12,6 +14,8 @@ import {
 import {
   addDays,
   applyEventChange,
+  calendarViews,
+  phoneViews,
   isPending,
   isRecurring,
   dateAtMinutes,
@@ -139,40 +143,57 @@ describe("calendar ranges", () => {
 
 describe("agenda and phone periods", () => {
   it("shows exactly the month of the anchor and moves by month", () => {
-    const range = visibleRange("agenda", new Date(2026, 1, 14, 15), 1, false);
+    const range = visibleRange("agenda", new Date(2026, 1, 14, 15), 1);
     expect(dayKey(range.start)).toBe("2026-02-01");
     expect(dayKey(range.end)).toBe("2026-03-01");
     expect(rangeDays(range)).toHaveLength(28);
-    const next = shiftVisible("agenda", new Date(2026, 0, 31), 1, true);
+    const next = shiftVisible("agenda", new Date(2026, 0, 31), 1);
     expect(dayKey(next)).toBe("2026-02-01");
-    expect(periodName("agenda", true)).toBe("mois");
-    expect(thisPeriod("agenda", false)).toBe("ce mois-ci");
-    expect(viewLabel("agenda", true)).toBe("Planning");
+    expect(periodName("agenda")).toBe("mois");
+    expect(thisPeriod("agenda")).toBe("ce mois-ci");
+    expect(viewLabel("agenda")).toBe("Planning");
     const anchor = new Date(2026, 9, 30);
     expect(viewTitle("agenda", anchor, range)).toBe(
       periodTitle("month", anchor, range),
     );
   });
 
-  it("shows three days from the anchor for a week on a phone only", () => {
+  it("shows three days from the anchor and moves by three days", () => {
     const anchor = new Date(2026, 9, 30, 15);
-    const phone = visibleRange("week", anchor, 1, true);
-    expect(rangeDays(phone).map(dayKey)).toEqual([
+    const three = visibleRange("three", anchor, 1);
+    expect(rangeDays(three).map(dayKey)).toEqual([
       "2026-10-30",
       "2026-10-31",
       "2026-11-01",
     ]);
-    expect(dayKey(shiftVisible("week", anchor, -1, true))).toBe("2026-10-27");
-    expect(dayKey(visibleRange("week", anchor, 1, false).start)).toBe(
-      "2026-10-26",
-    );
-    expect(viewLabel("week", true)).toBe("3 jours");
-    expect(viewLabel("week", false)).toBe("Semaine");
+    expect(dayKey(shiftVisible("three", anchor, -1))).toBe("2026-10-27");
+    expect(viewLabel("three")).toBe("3 jours");
+    expect(stepLabel("three", 1)).toBe("3 jours suivants");
+    expect(thisPeriod("three")).toBe("ces 3 jours");
+  });
+
+  it("shows the whole week on every screen", () => {
+    const week = visibleRange("week", new Date(2026, 9, 30, 15), 1);
+    expect(dayKey(week.start)).toBe("2026-10-26");
+    expect(rangeDays(week)).toHaveLength(7);
+    expect(viewLabel("week")).toBe("Semaine");
+    expect(stepLabel("week", -1)).toBe("Semaine précédente");
+  });
+
+  it("offers three days instead of a single day on phones", () => {
+    expect(phoneViews).toEqual(["agenda", "three", "week", "month"]);
+    expect(calendarViews).toEqual(["day", "week", "month", "agenda"]);
+    expect(fitView("day", true)).toBe("three");
+    expect(fitView("three", false)).toBe("week");
+    expect(fitView("week", true)).toBe("week");
+    expect(fitView("day", false)).toBe("day");
+    expect(fitView("three", true)).toBe("three");
   });
 
   it("restores only known views", () => {
     expect(isCalendarView("agenda")).toBe(true);
     expect(isCalendarView("week")).toBe(true);
+    expect(isCalendarView("three")).toBe(true);
     expect(isCalendarView("year")).toBe(false);
     expect(isCalendarView(null)).toBe(false);
   });

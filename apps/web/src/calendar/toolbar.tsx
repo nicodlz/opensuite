@@ -5,7 +5,7 @@ import { usePullDown } from "./gestures/pull-down.ts";
 import { calendarViews, type CalendarView } from "./model.ts";
 import { stepLabel, viewLabel } from "./views.ts";
 
-const viewKeys: Record<CalendarView, string> = {
+const viewKeys: Record<(typeof calendarViews)[number], string> = {
   day: "D",
   week: "W",
   month: "M",
@@ -15,7 +15,6 @@ const viewKeys: Record<CalendarView, string> = {
 /** Today, previous and next period, the period's title and the views. */
 export function CalendarToolbar({
   view,
-  compact,
   title,
   syncing,
   onToday,
@@ -23,8 +22,6 @@ export function CalendarToolbar({
   onView,
 }: {
   view: CalendarView;
-  /** A phone, where the week shows three days. */
-  compact: boolean;
   title: string;
   /** Events are refreshing in the background. */
   syncing: boolean;
@@ -48,8 +45,8 @@ export function CalendarToolbar({
             key={direction}
             type="button"
             className="cal-icon-button"
-            aria-label={stepLabel(view, compact, direction)}
-            title={`${stepLabel(view, compact, direction)} (${direction < 0 ? "K" : "J"})`}
+            aria-label={stepLabel(view, direction)}
+            title={`${stepLabel(view, direction)} (${direction < 0 ? "K" : "J"})`}
             onClick={() => onStep(direction)}
           >
             <Icon name={direction < 0 ? "chevronLeft" : "chevronRight"} />
@@ -71,10 +68,10 @@ export function CalendarToolbar({
             key={item}
             type="button"
             aria-pressed={view === item}
-            title={`${viewLabel(item, compact)} (${viewKeys[item]})`}
+            title={`${viewLabel(item)} (${viewKeys[item]})`}
             onClick={() => onView(item)}
           >
-            {viewLabel(item, compact)}
+            {viewLabel(item)}
           </button>
         ))}
       </fieldset>

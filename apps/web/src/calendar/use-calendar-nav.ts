@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMediaQuery } from "../shell/media.ts";
 import { maxHour, minHour } from "./gestures/pinch.ts";
 import {
   firstDayOfWeek,
@@ -8,7 +7,7 @@ import {
   startOfDay,
   type CalendarView,
 } from "./model.ts";
-import { compactWeekQuery, shiftVisible, visibleRange } from "./views.ts";
+import { fitView, shiftVisible, visibleRange } from "./views.ts";
 
 const viewStorage = "opensuite-calendar-view";
 const hiddenStorage = "opensuite-calendar-hidden";
@@ -50,11 +49,10 @@ function readHour() {
     : defaultHour;
 }
 
-/** The stored view, except the week on a phone, which starts on a day. */
-function initialView(narrow: boolean): CalendarView {
+/** The stored view, else the week. */
+function initialView(): CalendarView {
   const stored = read(viewStorage);
-  if (!isCalendarView(stored)) return narrow ? "day" : "week";
-  return narrow && stored === "week" ? "day" : stored;
+  return isCalendarView(stored) ? stored : "week";
 }
 
 /**
@@ -101,22 +99,21 @@ function storeHidden(next: Set<string>) {
  * What the calendar shows: view, period, hidden calendars and hour height,
  * remembered in this browser, and the moves between periods.
  */
-export function useCalendarNav(narrow: boolean) {
+export function useCalendarNav(phone: boolean) {
   // The notification link's parameters, read once.
   const [target] = useState(() => ({
     current: new URLSearchParams(window.location.search),
   }));
-  const [view, setViewState] = useState<CalendarView>(() =>
-    initialView(narrow),
-  );
+  const [chosen, setViewState] = useState<CalendarView>(initialView);
+  // The chosen view, adapted when the window crosses the phone layout.
+  const view = fitView(chosen, phone);
   const [anchor, setAnchor] = useState(() => initialAnchor(target.current));
   const [hidden, setHidden] = useState(readHidden);
   const [hour, setHourState] = useState(readHour);
-  const compact = useMediaQuery(compactWeekQuery);
   const firstDay = useMemo(() => firstDayOfWeek(), []);
   const range = useMemo(
-    () => visibleRange(view, anchor, firstDay, compact),
-    [view, anchor, firstDay, compact],
+    () => visibleRange(view, anchor, firstDay),
+    [view, anchor, firstDay],
   );
   const days = useMemo(() => rangeDays(range), [range]);
   return {
@@ -125,7 +122,6 @@ export function useCalendarNav(narrow: boolean) {
     anchor,
     hidden,
     hour,
-    compact,
     firstDay,
     range,
     days,
@@ -135,7 +131,7 @@ export function useCalendarNav(narrow: boolean) {
       setViewState(next);
     },
     step: (direction: number) => {
-      setAnchor((current) => shiftVisible(view, current, direction, compact));
+      setAnchor((current) => shiftVisible(view, current, direction));
     },
     setHour: (next: number) => {
       write(hourStorage, String(next));

@@ -6,7 +6,7 @@ import { useLatest } from "./use-latest.ts";
 import { AppShell } from "../shell/app-shell.tsx";
 import { isEsunoApp } from "../shell/esuno-app.ts";
 import { useHistoryLayers } from "../shell/history-layers.ts";
-import { drawerQuery, useMediaQuery } from "../shell/media.ts";
+import { useMediaQuery } from "../shell/media.ts";
 import { refreshCalendarTimeZone } from "../push/client.ts";
 import { Icon } from "../ui/icons.tsx";
 import { ToastProvider } from "../ui/toast.tsx";
@@ -83,10 +83,9 @@ function CalendarWorkspace() {
   useEffect(() => {
     void refreshCalendarTimeZone().catch(() => {});
   }, []);
-  const narrow = useMediaQuery(drawerQuery);
   const phone = useMediaQuery(phoneLayoutQuery);
   const touch = useMediaQuery(touchQuery);
-  const nav = useCalendarNav(narrow);
+  const nav = useCalendarNav(phone);
   const calendars = useCalendars(nav.hidden);
   const work = useWorkspace(nav, calendars.defaultCalendarId);
   const {
@@ -134,6 +133,7 @@ function CalendarWorkspace() {
   const goToday = () => nav.setAnchor(new Date());
   const openDay = (day: Date) => {
     nav.setAnchor(day);
+    // On phones the day opens first of three (see fitView).
     nav.setView("day");
   };
   const detail =

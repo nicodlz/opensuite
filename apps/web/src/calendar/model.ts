@@ -35,12 +35,15 @@ export { formatTime } from "./format.ts";
 // Date math runs in the browser's local time zone. Grid positions use wall
 // clock minutes so 23- and 25-hour days still map to a 24-hour column.
 
-export const calendarViews: CalendarView[] = ["day", "week", "month", "agenda"];
+/** Views of the desktop toolbar. */
+export const calendarViews = ["day", "week", "month", "agenda"] as const;
+/** Views of the phone bottom bar: no single day, three days instead. */
+export const phoneViews: CalendarView[] = ["agenda", "three", "week", "month"];
 const MINUTES_PER_DAY = 1440;
 const DAY_MS = 86_400_000;
 
 export function isCalendarView(value: unknown): value is CalendarView {
-  return calendarViews.some((view) => view === value);
+  return [...calendarViews, ...phoneViews].some((view) => view === value);
 }
 
 /** Whole local days from `from` to `to`, ignoring the time of day. */
@@ -95,6 +98,10 @@ export function viewRange(
     const start = startOfDay(anchor);
     return { start, end: addDays(start, 1) };
   }
+  if (view === "three") {
+    const start = startOfDay(anchor);
+    return { start, end: addDays(start, 3) };
+  }
   if (view === "week") {
     const start = startOfWeek(anchor, firstDay);
     return { start, end: addDays(start, 7) };
@@ -119,6 +126,7 @@ export function shiftAnchor(
   direction: number,
 ): Date {
   if (view === "day") return addDays(startOfDay(anchor), direction);
+  if (view === "three") return addDays(startOfDay(anchor), direction * 3);
   if (view === "week") return addDays(startOfDay(anchor), direction * 7);
   return new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1);
 }

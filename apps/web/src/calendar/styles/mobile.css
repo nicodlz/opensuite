@@ -429,6 +429,36 @@ html:has(.cal-page) body {
     display: none;
   }
 }
+/* A week on a phone: seven narrow columns. As in mobile calendars, titles
+   wrap anywhere in a smaller type and the time is left out; a strip stays
+   free beside the events to tap and create one. */
+@media (max-width: 600px) {
+  .cal-page[data-view="week"] .cal-event-timed {
+    left: calc(var(--left) * (100% - 4px));
+    width: calc(var(--width) * (100% - 4px) - 1px);
+    font-size: 10px;
+    line-height: 1.2;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 2px 3px;
+  }
+  .cal-page[data-view="week"] .cal-event-timed .cal-event-title {
+    display: block;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .cal-page[data-view="week"]
+    .cal-event-timed
+    :is(
+      .cal-event-time,
+      .cal-event-inline-time,
+      .cal-event-location,
+      .cal-event-title .icon
+    ) {
+    display: none;
+  }
+}
 @media (max-width: 600px) {
   .cal-editor-pair {
     grid-template-columns: minmax(0, 1fr);

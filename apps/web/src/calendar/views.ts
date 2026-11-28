@@ -1,26 +1,26 @@
 import { periodTitle } from "./format.ts";
 import {
-  addDays,
   shiftAnchor,
-  startOfDay,
   viewRange,
   type CalendarView,
   type DateRange,
 } from "./model.ts";
 
-/**
- * On phones the week view shows three days from the selected one: seven
- * columns of 40 pixels cannot show a title.
- */
-export const compactWeekQuery = "(max-width: 599px)";
 /** Phone layout: app bar, bottom view switcher and sheets. */
 export const phoneLayoutQuery = "(max-width: 760px)";
 /** Fingers: periods follow swipes and neighbors are drawn beside them. */
 export const touchQuery = "(pointer: coarse)";
-const compactDays = 3;
 
-const isCompactWeek = (view: CalendarView, compact: boolean) =>
-  compact && view === "week";
+/**
+ * The view a layout can show: phones have three days instead of a single
+ * day, and wider screens a week instead of three days.
+ */
+export function fitView(view: CalendarView, phone: boolean): CalendarView {
+  if (phone && view === "day") return "three";
+  if (!phone && view === "three") return "week";
+  return view;
+}
+
 /** The planning moves and is named by month, but shows only that month. */
 const unitOf = (view: CalendarView) => (view === "agenda" ? "month" : view);
 
@@ -28,59 +28,51 @@ export function visibleRange(
   view: CalendarView,
   anchor: Date,
   firstDay: number,
-  compact: boolean,
 ): DateRange {
   if (view === "agenda") {
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     return { start, end: new Date(start.getFullYear(), start.getMonth() + 1) };
   }
-  if (!isCompactWeek(view, compact)) return viewRange(view, anchor, firstDay);
-  const start = startOfDay(anchor);
-  return { start, end: addDays(start, compactDays) };
+  return viewRange(view, anchor, firstDay);
 }
 
 export function shiftVisible(
   view: CalendarView,
   anchor: Date,
   direction: number,
-  compact: boolean,
 ): Date {
-  if (!isCompactWeek(view, compact))
-    return shiftAnchor(unitOf(view), anchor, direction);
-  return addDays(startOfDay(anchor), direction * compactDays);
+  return shiftAnchor(unitOf(view), anchor, direction);
 }
 
 const labels: Record<CalendarView, string> = {
   day: "Jour",
+  three: "3 jours",
   week: "Semaine",
   month: "Mois",
   agenda: "Planning",
 };
 
 /** Name of a view button and of the calendar surface. */
-export function viewLabel(view: CalendarView, compact: boolean) {
-  return isCompactWeek(view, compact) ? "3 jours" : labels[view];
+export function viewLabel(view: CalendarView) {
+  return labels[view];
 }
 
 const periodNames: Record<CalendarView, string> = {
   day: "jour",
+  three: "3 jours",
   week: "semaine",
   month: "mois",
   agenda: "mois",
 };
 
 /** Period after "précédent" or "suivant": `Mois suivant`. */
-export function periodName(view: CalendarView, compact: boolean) {
-  return isCompactWeek(view, compact) ? "3 jours" : periodNames[view];
+export function periodName(view: CalendarView) {
+  return periodNames[view];
 }
 
 /** Buttons that move by one period. */
-export function stepLabel(
-  view: CalendarView,
-  compact: boolean,
-  direction: number,
-) {
-  if (isCompactWeek(view, compact))
+export function stepLabel(view: CalendarView, direction: number) {
+  if (view === "three")
     return direction < 0 ? "3 jours précédents" : "3 jours suivants";
   const name = periodNames[view];
   const after = direction < 0 ? "précédent" : "suivant";
@@ -90,8 +82,8 @@ export function stepLabel(
 }
 
 /** Period at the end of a sentence: "Rien de prévu cette semaine". */
-export function thisPeriod(view: CalendarView, compact: boolean) {
-  if (isCompactWeek(view, compact)) return "ces 3 jours";
+export function thisPeriod(view: CalendarView) {
+  if (view === "three") return "ces 3 jours";
   if (view === "day") return "ce jour-là";
   if (view === "week") return "cette semaine";
   return "ce mois-ci";
