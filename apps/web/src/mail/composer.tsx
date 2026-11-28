@@ -3,6 +3,10 @@ import type { DraftContent } from "@opensuite/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
+import { useToast } from "../ui/toast.tsx";
+
+/** How long a sent message can still be called back. */
+const UNDO_SEND_MS = 5000;
 import { accountId, mailClient } from "./client.ts";
 import {
   AttachmentList,
@@ -128,6 +132,8 @@ export function Composer({
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [pendingSend, setPendingSend] = useState(false);
+  const toast = useToast();
   // The fields a "send without text" warning was shown for; any edit is a
   // new object, so the warning applies to this exact message only.
   const [emptyWarning, setEmptyWarning] = useState<Fields | null>(null);
@@ -249,16 +255,49 @@ export function Composer({
       await persist(toContent(state.content, fields));
       const id = saved.current.id;
       if (!id) throw new Error("Draft was not saved");
+      // Undo send: the saved draft waits a few seconds before it goes out.
+      setPendingSend(true);
+      let cancelled = false;
+      toast.notify({
+        message: "Envoi du message…",
+        duration: UNDO_SEND_MS,
+        action: {
+          label: "Annuler",
+          onAction: () => {
+            cancelled = true;
+          },
+        },
+        onClose: () => {
+          if (cancelled) {
+            working.current = false;
+            setBusy(false);
+            setPendingSend(false);
+            return;
+          }
+          void deliver(id);
+        },
+      });
+    } catch {
+      working.current = false;
+      setError(
+        "Sending could not be confirmed. Check Sent before trying again.",
+      );
+      setBusy(false);
+    }
+  }
+  async function deliver(id: string) {
+    try {
       await mailClient.send({ accountId, draftId: id });
       // Accepted for delivery only: the outbound relay may still refuse it,
       // and then a delivery report arrives in the inbox.
       onNotice(
-        "Message queued. If it cannot be delivered, you should receive a report.",
+        "Message envoyé. S’il ne peut pas être distribué, vous recevrez un rapport.",
       );
       onSaved();
       onClose();
     } catch {
       working.current = false;
+      setPendingSend(false);
       setError(
         "Sending could not be confirmed. Check Sent before trying again.",
       );
@@ -393,7 +432,7 @@ export function Composer({
     return () => controller.abort();
   }, []);
 
-  if (discarded) return null;
+  if (discarded || pendingSend) return null;
   const title = fields.subject || "New message";
   if (minimized)
     return (
