@@ -10,13 +10,13 @@ import {
 describe("account security controls", () => {
   it("explains browser cancellation and security-key errors", () => {
     expect(errorMessage(new DOMException("raw", "NotAllowedError"))).toContain(
-      "cancelled or timed out",
+      "annulée ou expirée",
     );
     expect(
       errorMessage(new DOMException("raw", "InvalidStateError")),
-    ).toContain("already registered");
+    ).toContain("déjà enregistrée");
     expect(errorMessage(new DOMException("raw", "SecurityError"))).toContain(
-      "sign-in address",
+      "adresse de connexion",
     );
   });
   it("shows the authenticator state and remaining recovery codes", () => {
@@ -41,15 +41,15 @@ describe("account security controls", () => {
     const supported = renderToStaticMarkup(
       React.createElement(ChallengeInputs, { ...props, supported: true }),
     );
-    expect(supported).toContain("Backup code");
-    expect(supported).toContain("Use security key");
-    expect(supported).not.toContain("Authenticator code");
+    expect(supported).toContain("Code de secours");
+    expect(supported).toContain("Utiliser une clé de sécurité");
+    expect(supported).not.toContain("Code d’authentification");
     const unsupported = renderToStaticMarkup(
       React.createElement(ChallengeInputs, { ...props, supported: false }),
     );
     expect(unsupported).toContain(
-      "Security keys are not supported by this browser.",
+      "Ce navigateur ne prend pas en charge les clés de sécurité.",
     );
-    expect(unsupported).not.toContain("Use security key");
+    expect(unsupported).not.toContain("Utiliser une clé de sécurité");
   });
 });

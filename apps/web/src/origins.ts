@@ -13,6 +13,7 @@ const products: AppProduct[] = ["mail", "drive", "calendar"];
 /** Paths that only exist on the sign-in (mail) origin. */
 const hubPaths = [
   "/login",
+  "/hub",
   "/settings",
   "/subscribe",
   "/welcome",

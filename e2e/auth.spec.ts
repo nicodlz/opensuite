@@ -10,17 +10,17 @@ test("sign-in, MFA setup, backup challenge, disable and sign-out", async ({
   });
   await page.goto("/mail");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Email").fill("you@example.test");
-  await page.getByLabel("Password", { exact: true }).fill("wrong");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Adresse e-mail").fill("you@example.test");
+  await page.getByLabel("Mot de passe", { exact: true }).fill("wrong");
+  await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Incorrect email or password",
   );
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Boîte de réception" }),
-  ).toBeVisible();
+  await page
+    .getByLabel("Mot de passe", { exact: true })
+    .fill("synthetic-password");
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page.getByRole("heading", { name: "Boîte de réception" })).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Account security" }).click();
   await page.getByLabel("Current password").fill("synthetic-password");
@@ -32,22 +32,24 @@ test("sign-in, MFA setup, backup challenge, disable and sign-out", async ({
   ).toBeVisible();
   await expect(page.getByText("JBSWY3DPEHPK3PXP")).toBeVisible();
   await expect(page.getByText("backup-code")).toBeVisible();
-  await page.getByLabel("Authenticator code").fill("123456");
+  await page.getByLabel("Code d’authentification").fill("123456");
   await page.getByRole("button", { name: "Confirm setup" }).click();
   await expect(page.getByRole("status")).toContainText("enabled");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Email").fill("you@example.test");
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Use a backup code" }).click();
-  await page.getByLabel("Backup code").fill("backup-code");
-  await page.getByRole("button", { name: "Verify" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Boîte de réception" }),
-  ).toBeVisible();
+  await page.getByLabel("Adresse e-mail").fill("you@example.test");
+  await page
+    .getByLabel("Mot de passe", { exact: true })
+    .fill("synthetic-password");
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page
+    .getByRole("button", { name: "Utiliser un code de secours" })
+    .click();
+  await page.getByLabel("Code de secours").fill("backup-code");
+  await page.getByRole("button", { name: "Vérifier" }).click();
+  await expect(page.getByRole("heading", { name: "Boîte de réception" })).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Account security" }).click();
   await page.getByLabel("Current password").fill("synthetic-password");
@@ -70,7 +72,7 @@ test("an unauthorized query clears the session and explains expiry", async ({
   await page.goto("/mail");
   await expect(page).toHaveURL(/\/login$/);
   await expect(
-    page.getByText("Your session expired. Sign in again to continue."),
+    page.getByText("Votre session a expiré. Reconnectez-vous pour continuer."),
   ).toBeVisible();
 });
 
@@ -89,35 +91,41 @@ test("sign-in explains each step and focuses the code field", async ({
   await expect(
     page.getByText("Forgot your password? Contact your administrator."),
   ).toBeVisible();
-  await page.getByLabel("Email").fill("you@example.test");
-  const password = page.getByLabel("Password", { exact: true });
+  await page.getByLabel("Adresse e-mail").fill("you@example.test");
+  const password = page.getByLabel("Mot de passe", { exact: true });
   await password.fill("synthetic-password");
-  const reveal = page.getByRole("button", { name: "Show password" });
+  const reveal = page.getByRole("button", { name: "Afficher le mot de passe" });
   await reveal.press("Enter");
   await expect(password).toHaveAttribute("type", "text");
   await expect(
-    page.getByRole("button", { name: "Hide password" }),
+    page.getByRole("button", { name: "Masquer le mot de passe" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Hide password" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Masquer le mot de passe" })
+    .press("Enter");
   await expect(password).toHaveAttribute("type", "password");
   await password.press("Enter");
 
   await expect(
-    page.getByRole("heading", { name: "Verify your identity" }),
+    page.getByRole("heading", { name: "Vérifiez votre identité" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Enter the 6-digit code from your authenticator app."),
+    page.getByText(
+      "Saisissez le code à 6 chiffres de votre application d’authentification.",
+    ),
   ).toBeVisible();
-  const totp = page.getByLabel("Authenticator code");
+  const totp = page.getByLabel("Code d’authentification");
   await expect(totp).toBeFocused();
   await expect(totp).toHaveAttribute("inputmode", "numeric");
   await expect(page.getByRole("button", { name: "Start over" })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Sign in with a different account" }),
+    page.getByRole("button", { name: "Utiliser un autre compte" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Use a backup code" }).press("Enter");
-  const backup = page.getByLabel("Backup code");
+  await page
+    .getByRole("button", { name: "Utiliser un code de secours" })
+    .press("Enter");
+  const backup = page.getByLabel("Code de secours");
   await expect(backup).toBeFocused();
   await expect(backup).not.toHaveAttribute("inputmode");
   await expect(page.getByText("Enter one of your backup codes.")).toBeVisible();
@@ -161,7 +169,7 @@ test("account security says why actions wait and keeps backup codes", async ({
   const file = await download;
   expect(file.suggestedFilename()).toBe("esuno-backup-codes.txt");
   expect(await readFile(await file.path(), "utf8")).toBe("backup-code\n");
-  await expect(page.getByLabel("Authenticator code")).toHaveAttribute(
+  await expect(page.getByLabel("Code d’authentification")).toHaveAttribute(
     "inputmode",
     "numeric",
   );

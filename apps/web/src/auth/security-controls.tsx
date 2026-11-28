@@ -9,7 +9,7 @@ export function errorMessage(error: unknown) {
     error instanceof Error &&
     ["NotAllowedError", "AbortError", "TimeoutError"].includes(error.name)
   )
-    return "La demande de clé de sécurité a été annulée ou a expiré. Réessayez.";
+    return "Demande de clé de sécurité annulée ou expirée. Réessayez.";
   if (error instanceof Error && error.name === "InvalidStateError")
     return "Cette clé de sécurité est déjà enregistrée ou indisponible.";
   if (error instanceof Error && error.name === "SecurityError")
@@ -87,7 +87,9 @@ export function ChallengeInputs({
             field.current?.focus();
           }}
         >
-          {backup ? "Utiliser un code d’authentification" : "Utiliser un code de secours"}
+          {backup
+            ? "Utiliser un code d’authentification"
+            : "Utiliser un code de secours"}
         </button>
       )}
       {methods.securityKey &&
@@ -156,7 +158,7 @@ export function CredentialFields({
   return (
     <>
       <TextField
-        label="Adresse e-mail (l’une de vos adresses Esuno)"
+        label="Adresse e-mail (n’importe laquelle de vos adresses Esuno)"
         type="email"
         autoComplete="username"
         value={email}

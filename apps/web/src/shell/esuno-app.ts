@@ -11,12 +11,17 @@
 declare global {
   interface Window {
     /** Bridge injected by the Esuno apps; absent in browsers. */
-    EsunoNative?: { haptic?: (kind?: string) => void };
+    EsunoNative?: {
+      haptic?: (kind?: string) => void;
+      openApp?: (app: NativeApp) => void;
+    };
   }
 }
 
 export type HapticKind = "light" | "medium" | "selection" | "success" | "warning";
 export type EsunoApp = { flavor: string; version: string };
+/** Applications the Android shells can open natively. */
+export type NativeApp = "mail" | "drive" | "agenda" | "contacts";
 
 const agentPattern = /\bEsunoApp\/([a-z][\w-]*)\/([0-9A-Za-z.+_-]+)/i;
 
@@ -38,9 +43,19 @@ export function esunoAppFlavor(userAgent?: string) {
   return esunoApp(userAgent)?.flavor ?? null;
 }
 
+/** Where each app flavor starts when it opens at the root of a shared origin. */
+const startPaths: Record<string, string> = {
+  mail: "/mail",
+  agenda: "/calendar",
+  drive: "/drive",
+  contacts: "/contacts",
+  esuno: "/hub",
+};
+
 /**
  * Where a native app opens when it starts at the root of a shared origin:
- * the Mail flavor starts in Mail. Null keeps the current location.
+ * Mail in Mail, Agenda in Calendar, Drive in Drive, the Esuno app in the hub.
+ * Null keeps the current location (split origins already start in the app).
  */
 export function nativeStartPath(
   app: EsunoApp | null,
@@ -48,7 +63,7 @@ export function nativeStartPath(
   split: boolean,
 ): string | null {
   if (!app || split || pathname !== "/") return null;
-  return app.flavor === "mail" ? "/mail" : null;
+  return startPaths[app.flavor] ?? null;
 }
 
 /** Marks the root element so CSS can hide chrome that only makes sense on the web. */
@@ -73,4 +88,15 @@ export function haptic(kind: HapticKind = "light") {
   } catch {
     // A failing bridge must never break the gesture that asked for it.
   }
+}
+
+/**
+ * Asks the Android shell to open an application. Returns false when the page
+ * runs in a browser or the shell has no bridge, so the caller navigates.
+ */
+export function openNative(app: NativeApp) {
+  const open = window.EsunoNative?.openApp;
+  if (!isEsunoApp() || typeof open !== "function") return false;
+  open(app);
+  return true;
 }

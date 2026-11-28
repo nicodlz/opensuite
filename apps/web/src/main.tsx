@@ -77,6 +77,16 @@ const SetupPage = lazy(() =>
     default: module.SetupPage,
   })),
 );
+const HubPage = lazy(() =>
+  import("./hub/hub-page.tsx").then((module) => ({
+    default: module.HubPage,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import("./hub/settings-page.tsx").then((module) => ({
+    default: module.SettingsPage,
+  })),
+);
 const MigrationPage = lazy(() =>
   import("./migration/migration-page.tsx").then((module) => ({
     default: module.MigrationPage,
@@ -160,7 +170,7 @@ const handoffRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth/handoff",
   component: () => (
-    <Titled title="Signing in">
+    <Titled title="Connexion en cours">
       <HandoffPage />
     </Titled>
   ),
@@ -169,7 +179,7 @@ const callbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth/callback",
   component: () => (
-    <Titled title="Signing in">
+    <Titled title="Connexion en cours">
       <CallbackPage />
     </Titled>
   ),
@@ -178,9 +188,31 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   component: () => (
-    <Titled title="Sign in">
+    <Titled title="Connexion">
       <LoginPage />
     </Titled>
+  ),
+});
+const hubRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/hub",
+  component: () => (
+    <Protected>
+      <Lazy>
+        <HubPage />
+      </Lazy>
+    </Protected>
+  ),
+});
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: () => (
+    <Protected>
+      <Lazy>
+        <SettingsPage />
+      </Lazy>
+    </Protected>
   ),
 });
 const addressesSettingsRoute = createRoute({
@@ -393,6 +425,8 @@ const router = createRouter({
     handoffRoute,
     callbackRoute,
     loginRoute,
+    hubRoute,
+    settingsRoute,
     billingSettingsRoute,
     exportRoute,
     addressesSettingsRoute,

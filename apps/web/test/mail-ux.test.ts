@@ -71,6 +71,8 @@ const message = (id: string, unread = false) =>
     labels: [],
   }) satisfies Message;
 
+const flavor = (name: string) => esunoApp(`Mozilla/5.0 EsunoApp/${name}/1.0.0`);
+
 describe("gesture physics", () => {
   it("settles a spring on its target without overshooting far", () => {
     let state = { position: 0, velocity: 0 };
@@ -123,6 +125,9 @@ describe("native shell", () => {
     expect(nativeStartPath(esunoApp(agent), "/calendar", false)).toBeNull();
     expect(nativeStartPath(esunoApp(agent), "/", true)).toBeNull();
     expect(nativeStartPath(null, "/", false)).toBeNull();
+    expect(nativeStartPath(flavor("agenda"), "/", false)).toBe("/calendar");
+    expect(nativeStartPath(flavor("drive"), "/", false)).toBe("/drive");
+    expect(nativeStartPath(flavor("esuno"), "/", false)).toBe("/hub");
   });
 });
 

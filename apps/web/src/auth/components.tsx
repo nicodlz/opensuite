@@ -12,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { activeLayout, hubHref } from "../origins.ts";
 import { auth, AuthError, hasWebAuthn } from "./client.ts";
 import { returnKey, startHandoff } from "./handoff.tsx";
+import { inEsunoApp } from "../hub/native.ts";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
 import {
@@ -79,7 +80,7 @@ export function Protected({ children }: { children: ReactNode }) {
   if (session.isPending)
     return (
       <main className="auth-loading">
-        <output>Vérification de votre session…</output>
+        <output className="id-spinner">Vérification de votre session…</output>
       </main>
     );
   if (session.isError)
@@ -149,7 +150,8 @@ export function LoginPage() {
       window.location.assign(pending);
       return;
     }
-    void navigate({ to: "/mail" });
+    // The Android "esuno" app is the sign-in place for every application.
+    void navigate({ to: inEsunoApp() ? "/hub" : "/mail" });
   }
   async function useSecurityKey() {
     setBusy(true);
@@ -191,12 +193,12 @@ export function LoginPage() {
   if (here.split && here.host !== "mail")
     return (
       <main className="auth-loading">
-        <output>Redirection vers la connexion…</output>
+        <output className="id-spinner">Redirection vers la connexion…</output>
       </main>
     );
   return (
-    <main className="auth-page esuno-mono">
-      <div className="auth-card">
+    <main className="auth-page esuno-mono id-screen">
+      <div className="auth-card id-card">
         <div className="brand">
           <img className="brand-mark" src="/mark.svg" alt="" />
           Esuno
@@ -207,7 +209,7 @@ export function LoginPage() {
             ? "Votre session a expiré. Reconnectez-vous pour continuer."
             : challenge
               ? challengeHint(methods, backup, methodsError)
-              : "Content de vous revoir."}
+              : "Un seul compte pour Mail, Drive, Agenda et Contacts."}
         </p>
         <form
           onSubmit={(event) => {
@@ -278,16 +280,29 @@ export function LoginPage() {
                   .catch((failure: unknown) => setError(errorMessage(failure)));
               }}
             >
-              Se connecter avec un autre compte
+              Utiliser un autre compte
             </button>
           )}
           {(!challenge || methods.totp || methods.backup) && (
-            <Button type="submit" disabled={busy}>
+            <Button
+              type="submit"
+              disabled={busy}
+              aria-busy={busy}
+              className="id-submit"
+            >
+              {busy && <span className="id-dot" aria-hidden="true" />}
               {busy ? "Patientez…" : challenge ? "Vérifier" : "Se connecter"}
             </Button>
           )}
         </form>
+        {!challenge && (
+          <p className="id-keep">
+            Vous restez connecté sur cet appareil jusqu’à la déconnexion. Sur un
+            ordinateur partagé, pensez à vous déconnecter.
+          </p>
+        )}
       </div>
+      <p className="id-foot">Esuno · Mail · Drive · Agenda · Contacts</p>
     </main>
   );
 }

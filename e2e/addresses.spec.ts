@@ -94,10 +94,12 @@ test("mobile settings and sign in with an extra address", async ({ page }) => {
   });
   await page.goto("/login");
   await page
-    .getByLabel("Email address (any of your Esuno addresses)")
+    .getByLabel("Adresse e-mail (n’importe laquelle de vos adresses Esuno)")
     .fill("hello@esn.pm");
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page
+    .getByLabel("Mot de passe", { exact: true })
+    .fill("synthetic-password");
+  await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(/\/mail/);
 });
 

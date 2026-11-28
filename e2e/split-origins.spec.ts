@@ -361,9 +361,9 @@ async function signIn(
   account: { email: string; password: string },
 ) {
   await expect(page).toHaveURL(`${mail}/login`);
-  await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Adresse e-mail").fill(account.email);
+  await page.getByLabel("Mot de passe").fill(account.password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
 }
 const visited = (page: Page) => {
   const urls: string[] = [];
@@ -587,11 +587,11 @@ test("the second factor is required before any sibling origin gets a session", a
   await page.goto(`${drive}/?folder=projects`);
   await signIn(page, mfa);
   await expect(
-    page.getByRole("heading", { name: "Verify your identity" }),
+    page.getByRole("heading", { name: "Vérifiez votre identité" }),
   ).toBeVisible();
   expect(page.url().startsWith(mail)).toBe(true);
-  await page.getByLabel("Authenticator code").fill(totp(totpSecret));
-  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByLabel("Code d’authentification").fill(totp(totpSecret));
+  await page.getByRole("button", { name: "Vérifier" }).click();
   await expect(page).toHaveURL(`${drive}/?folder=projects`);
 });
 
@@ -636,9 +636,11 @@ test("a security key is registered and used as a second factor against the real 
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await signIn(page, keyUser);
   await expect(
-    page.getByRole("heading", { name: "Verify your identity" }),
+    page.getByRole("heading", { name: "Vérifiez votre identité" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Use security key" }).click();
+  await page
+    .getByRole("button", { name: "Utiliser une clé de sécurité" })
+    .click();
   await expect(
     page.getByRole("button", { name: "Account menu" }),
   ).toBeVisible();
@@ -717,11 +719,11 @@ test("a failed challenge-method lookup offers a retry before showing choices", a
   await expect(
     page.getByRole("button", { name: "Retry loading verification methods" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Authenticator code")).toHaveCount(0);
+  await expect(page.getByLabel("Code d’authentification")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Retry loading verification methods" })
     .click();
-  await expect(page.getByLabel("Authenticator code")).toBeVisible();
+  await expect(page.getByLabel("Code d’authentification")).toBeVisible();
 });
 
 test("the real API enrols an authenticator from the displayed QR secret", async ({
@@ -743,15 +745,15 @@ test("the real API enrols an authenticator from the displayed QR secret", async 
   await expect(qr.locator("path").nth(1)).toHaveAttribute("d", /^M4[ ,]4/);
   const secret = await page.locator("code.auth-secret").first().textContent();
   if (!secret) throw new Error("Missing authenticator secret");
-  await page.getByLabel("Authenticator code").fill(totp(secret));
+  await page.getByLabel("Code d’authentification").fill(totp(secret));
   await page.getByRole("button", { name: "Confirm setup" }).click();
   await expect(page.getByRole("status")).toContainText("enabled");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await signIn(page, totpUser);
-  await page.getByLabel("Authenticator code").fill(totp(secret));
-  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByLabel("Code d’authentification").fill(totp(secret));
+  await page.getByRole("button", { name: "Vérifier" }).click();
   await expect(
     page.getByRole("button", { name: "Account menu" }),
   ).toBeVisible();
@@ -765,10 +767,10 @@ test("an MFA account signs out on calendar and signs in again with its password"
   await signIn(page, mfa);
   expect((await first).status()).toBe(200);
   await expect(
-    page.getByRole("heading", { name: "Verify your identity" }),
+    page.getByRole("heading", { name: "Vérifiez votre identité" }),
   ).toBeVisible();
-  await page.getByLabel("Authenticator code").fill(totp(totpSecret));
-  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByLabel("Code d’authentification").fill(totp(totpSecret));
+  await page.getByRole("button", { name: "Vérifier" }).click();
   await expect(page).toHaveURL(`${calendar}/`);
 
   // Answer the move to mail with 204 so the browser stays on calendar's
@@ -777,7 +779,7 @@ test("an MFA account signs out on calendar and signs in again with its password"
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("status")).toHaveText("Redirecting to sign-in…");
-  await expect(page.getByLabel("Email")).toHaveCount(0);
+  await expect(page.getByLabel("Adresse e-mail")).toHaveCount(0);
   expect(page.url()).toBe(`${calendar}/login`);
   await page.unrouteAll({ behavior: "wait" });
   await page.goto(`${mail}/login`);
@@ -789,7 +791,7 @@ test("an MFA account signs out on calendar and signs in again with its password"
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ twoFactorRedirect: true });
   await expect(
-    page.getByRole("heading", { name: "Verify your identity" }),
+    page.getByRole("heading", { name: "Vérifiez votre identité" }),
   ).toBeVisible();
 });
 
@@ -797,9 +799,9 @@ test("a lazy page chunk that fails once is reloaded on the production build", as
   page,
 }) => {
   await page.goto(`${single}/login`);
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Adresse e-mail").fill(user.email);
+  await page.getByLabel("Mot de passe").fill(user.password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(`${single}/mail`);
   let aborted = 0;
   await page.route("**/assets/drive-page-*.js", async (route) => {
@@ -836,9 +838,9 @@ test("forged or replayed callbacks are refused", async ({ page }) => {
 
 test("a single origin keeps path routing", async ({ page }) => {
   await page.goto(`${single}/login`);
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Adresse e-mail").fill(user.email);
+  await page.getByLabel("Mot de passe").fill(user.password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(`${single}/mail`);
   await page.getByRole("link", { name: "Calendar" }).first().click();
   await expect(page).toHaveURL(`${single}/calendar`);
