@@ -116,9 +116,9 @@ describe("mail import status", () => {
       remaining: 0,
     });
     expect(mailRows(report).map((row) => row.status)).toEqual([
-      "Imported",
-      "Uncertain",
-      "Failed",
+      "Importé",
+      "Incertain",
+      "Échec",
     ]);
   });
   it("shows a requested cancellation until the server confirms it", () => {
@@ -161,14 +161,14 @@ describe("calendar import status", () => {
     expect(calendarTally(job)).toMatchObject({ uncertain: 1, imported: 1 });
     expect(calendarPhase(job)).toBe("attention");
     expect(calendarRows(job).map((row) => row.status)).toEqual([
-      "Imported",
-      "Uncertain",
-      "Not imported",
+      "Importé",
+      "Incertain",
+      "Non importé",
     ]);
   });
   it("shows the preview verdict before confirmation", () => {
     const job = calendarJob(["pending"], { confirmed: false });
-    expect(calendarRows(job)[0]?.status).toBe("New event");
+    expect(calendarRows(job)[0]?.status).toBe("Nouvel événement");
   });
 });
 
@@ -183,10 +183,10 @@ describe("outcome wording", () => {
   };
   it("never presents a partial import as a success", () => {
     const attention = outcomeSentence("attention", tally, "message");
-    expect(attention).toMatch(/^Not finished: 6 of 10 messages imported/);
-    expect(attention).toContain("1 failed and 1 uncertain");
+    expect(attention).toMatch(/^Inachevée : 6 sur 10 messages importé/);
+    expect(attention).toContain("1 en échec et 1 incertain");
     expect(outcomeSentence("cancelled", tally, "event")).toContain(
-      "The rest were not imported",
+      "Le reste n’a pas été importé",
     );
   });
   it("describes a completed import with its skipped items", () => {
@@ -197,7 +197,7 @@ describe("outcome wording", () => {
         "message",
       ),
     ).toBe(
-      "All 10 messages processed: 8 imported, 2 skipped as already present.",
+      "10 messages traités : 8 importé(s), 2 ignoré(s) car déjà présent(s).",
     );
   });
 });
@@ -226,20 +226,20 @@ describe("request problems", () => {
   });
   it("explains each problem where it happened", () => {
     expect(problemMessage("busy", "preview")).toContain(
-      "remove finished calendar imports",
+      "supprimez des importations d’agenda terminées",
     );
-    expect(problemMessage("offline", "calendar")).toContain("paused");
+    expect(problemMessage("offline", "calendar")).toContain("en pause");
     expect(problemMessage("invalid", "start")).not.toContain("administrator");
   });
   it("does not claim an unconfirmed start succeeded or failed", () => {
     expect(problemMessage("unknown", "start")).toContain(
-      "could not be confirmed",
+      "n’a pas pu être confirmé",
     );
     expect(problemMessage("conflict", "start")).toContain(
-      "already in progress",
+      "déjà en cours",
     );
     expect(problemMessage("conflict", "action")).toContain(
-      "changed in the meantime",
+      "a changé entre-temps",
     );
   });
 });
@@ -257,20 +257,20 @@ describe("source checks", () => {
   });
   it("explains compressed, unknown, empty and oversized archives", () => {
     const zip = checkArchive("takeout-001.zip", 10);
-    expect(zip.ok || zip.reason).toContain("Extract the .mbox");
+    expect(zip.ok || zip.reason).toContain("Extrayez le fichier .mbox");
     expect(checkArchive("notes.txt", 10)).toMatchObject({ ok: false });
     expect(checkArchive("empty.mbox", 0)).toMatchObject({ ok: false });
     const big = checkArchive("big.mbox", MAIL_ARCHIVE_LIMIT + 1);
-    expect(big.ok || big.reason).toContain("at most");
+    expect(big.ok || big.reason).toContain("au maximum");
   });
   it("checks calendar files against the import limits", () => {
-    expect(checkCalendarFiles([])).toMatch(/at least one/);
+    expect(checkCalendarFiles([])).toMatch(/au moins un/);
     expect(checkCalendarFiles([{ name: "a.ics", size: 10 }])).toBeNull();
     expect(checkCalendarFiles([{ name: "a.csv", size: 10 }])).toMatch(
-      /isn’t an .ics/,
+      /n’est pas un fichier d’agenda .ics/,
     );
     expect(checkCalendarFiles([{ name: "a.ics", size: 800_000 }])).toMatch(
-      /at most/,
+      /au maximum/,
     );
     expect(
       checkCalendarFiles(
@@ -279,14 +279,14 @@ describe("source checks", () => {
           size: 1,
         })),
       ),
-    ).toMatch(/at most 10/);
+    ).toMatch(/10 fichiers au maximum/);
   });
   it("keeps a calendar selection within one API request", () => {
     const pair = [
       { name: "a.ics", size: 480_000 },
       { name: "b.ics", size: 480_000 },
     ];
-    expect(checkCalendarFiles(pair)).toMatch(/together.*smaller batches/);
+    expect(checkCalendarFiles(pair)).toMatch(/au total.*en plusieurs fois/);
     expect(checkCalendarFiles(pair.slice(0, 1))).toBeNull();
     expect(tooLargeForRequest({ content: "x".repeat(1_000_000) })).toBe(true);
     expect(tooLargeForRequest({ content: "x".repeat(10_000) })).toBe(false);
@@ -326,7 +326,7 @@ describe("label mappings", () => {
       mailboxId: "inbox",
     };
     expect(stepError(2, draft({ source: "archive", ...long }))).toMatch(
-      /too long/,
+      /trop long/,
     );
     expect(stepError(2, draft({ source: "imap", ...long }))).toBeNull();
   });
@@ -336,30 +336,30 @@ describe("assistant steps", () => {
   it("requires a full IMAP connection before continuing", () => {
     const imap = draft({ source: "imap", username: "me", password: "secret" });
     expect(stepError(1, { ...imap, host: "localhost" })).toMatch(
-      /full host name/,
+      /nom d’hôte complet/,
     );
     expect(
       stepError(1, { ...imap, host: "imap.example.test", port: "70000" }),
     ).toMatch(/port/);
     expect(
       stepError(1, { ...imap, host: "imap.example.test", password: "" }),
-    ).toMatch(/app password/);
+    ).toMatch(/mot de passe d’application/);
     expect(stepError(1, { ...imap, host: "10.0.0.5" })).toMatch(
-      /full host name/,
+      /nom d’hôte complet/,
     );
     expect(stepError(1, { ...imap, host: "-mail-.example.test" })).toMatch(
-      /full host name/,
+      /nom d’hôte complet/,
     );
     expect(stepError(1, { ...imap, host: "imap.example.test" })).toBeNull();
   });
   it("requires a Gmail address and an explicit destination", () => {
     expect(
       stepError(1, draft({ source: "gmail", username: "me", password: "x" })),
-    ).toMatch(/Gmail address/);
+    ).toMatch(/adresse Gmail/);
     expect(stepError(2, draft({ source: "gmail" }))).toMatch(
-      /destination mailbox/,
+      /dossier de destination/,
     );
-    expect(stepError(2, draft({ source: "calendar" }))).toMatch(/calendar/);
+    expect(stepError(2, draft({ source: "calendar" }))).toMatch(/agenda/);
     expect(
       stepError(2, draft({ source: "archive", mailboxId: "inbox" })),
     ).toBeNull();
@@ -402,13 +402,13 @@ describe("report and offer", () => {
     expect(shouldOffer([0, undefined, 0])).toBe(false);
   });
   it("states when a stored source password is deleted", () => {
-    expect(credential("completed", false)).toMatch(/^Deleted/);
-    expect(credential("queued", true)).toMatch(/Being deleted/);
-    expect(credential("attention", true)).toMatch(/deleted when you cancelled/);
-    expect(credential("attention", true, 1)).toMatch(/^Deleted/);
+    expect(credential("completed", false)).toMatch(/^Supprimé/);
+    expect(credential("queued", true)).toMatch(/Suppression en cours/);
+    expect(credential("attention", true)).toMatch(/effacé lors de l’annulation/);
+    expect(credential("attention", true, 1)).toMatch(/^Supprimé/);
     expect(credential("attention", false)).toMatch(
-      /resume with a new app password/,
+      /reprenez avec un nouveau mot de passe d’application/,
     );
-    expect(credential("running", false)).toMatch(/expires 24 hours/);
+    expect(credential("running", false)).toMatch(/24 heures/);
   });
 });

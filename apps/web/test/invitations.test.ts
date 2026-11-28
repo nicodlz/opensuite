@@ -525,7 +525,8 @@ describe("invitation card", () => {
     const original = card("Invitation: Product sync");
     await click(app, button(original, "Accept"));
     await shows(app, "a newer version was already handled");
-    expect(button(original, "Reload invitation")).toBeDefined();
+    // The message announcing the conflict can render a frame before the button.
+    await vi.waitFor(() => button(original, "Reload invitation"));
   });
 
   it("keeps an uncertain result open until its status is checked", async () => {

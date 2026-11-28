@@ -23,7 +23,9 @@ for (const theme of themes) {
     );
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/drive");
-    await expect(page.getByRole("heading", { name: "Mon Drive" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Mon Drive" }),
+    ).toBeVisible();
     await checkAxe(page);
     await page.getByRole("button", { name: "Grille" }).click();
     await expect(page.getByRole("button", { name: "Grille" })).toHaveAttribute(
@@ -99,27 +101,29 @@ test("recherche dans tout Drive et filtre par type", async ({ page }) => {
   await expect(item(page, "Projets, dossier")).toHaveCount(0);
 });
 
+/** A touch held for `hold` ms on an item, through the DevTools protocol. */
+async function touch(page: Page, name: string, hold: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const box = await item(page, name).boundingBox();
+  if (!box) throw new Error(`${name} is not visible`);
+  const point = { x: box.x + 40, y: box.y + box.height / 2 };
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point],
+  });
+  await page.waitForTimeout(hold);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+}
+
 test.describe("téléphone", () => {
   test.use({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
   });
-  async function touch(page: Page, name: string, hold: number) {
-    const cdp = await page.context().newCDPSession(page);
-    const box = await item(page, name).boundingBox();
-    if (!box) throw new Error(`${name} is not visible`);
-    const point = { x: box.x + 40, y: box.y + box.height / 2 };
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [point],
-    });
-    await page.waitForTimeout(hold);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  }
 
   test("appui long pour sélectionner, feuille d’actions et navigation du bas", async ({
     page,
@@ -141,7 +145,9 @@ test.describe("téléphone", () => {
       .getByRole("button", { name: "Plus d’actions pour Forêt.png" })
       .tap();
     const sheet = page.getByRole("dialog", { name: "Forêt.png" });
-    await expect(sheet.getByRole("menuitem", { name: "Renommer" })).toBeVisible();
+    await expect(
+      sheet.getByRole("menuitem", { name: "Renommer" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await page
       .getByRole("navigation", { name: "Sections de Drive" })
@@ -160,9 +166,8 @@ test.describe("téléphone", () => {
     await expect(
       sheet.getByRole("menuitem", { name: "Prendre une photo" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Prendre une photo à importer")).toHaveAttribute(
-      "capture",
-      "environment",
-    );
+    await expect(
+      page.getByLabel("Prendre une photo à importer"),
+    ).toHaveAttribute("capture", "environment");
   });
 });

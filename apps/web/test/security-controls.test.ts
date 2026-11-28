@@ -23,9 +23,9 @@ describe("account security controls", () => {
     const panel = renderToStaticMarkup(
       React.createElement(FactorSummary, { totp: false, count: 3 }),
     );
-    expect(panel).toContain("Authenticator app: ");
-    expect(panel).toContain("off");
-    expect(panel).toContain("Backup codes remaining: ");
+    expect(panel).toContain("Application d’authentification : ");
+    expect(panel).toContain("désactivée");
+    expect(panel).toContain("Codes de secours restants : ");
     expect(panel).toContain("3");
   });
   it("offers only available challenge methods and explains unsupported browsers", () => {

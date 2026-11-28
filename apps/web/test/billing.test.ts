@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { bytes, price, statusText, usageState } from "../src/billing/model.ts";
 
+// French formatting separates the amount and unit with no-break spaces.
+const plain = (text: string) => text.replaceAll(/\s/gu, " ");
+
 describe("billing presentation", () => {
   it("formats prices and storage", () => {
-    expect(price(349, "month")).toBe("€3.49/month");
-    expect(price(3588, "year")).toBe("€2.99/month, billed €35.88 per year");
-    expect(bytes(1_500_000_000)).toBe("1.5 GB");
+    expect(plain(price(349, "month"))).toBe("3,49 €/mois");
+    expect(plain(price(3588, "year"))).toBe(
+      "2,99 €/mois, facturé 35,88 € par an",
+    );
+    expect(plain(bytes(1_500_000_000))).toBe("1,5 Go");
   });
   it("maps measured usage at each boundary", () => {
     const storage = {
@@ -27,9 +32,9 @@ describe("billing presentation", () => {
     );
   });
   it("explains payment and read-only states", () => {
-    expect(statusText("past_due")).toContain("update your payment method");
+    expect(statusText("past_due")).toContain("mettez à jour votre moyen de paiement");
     for (const value of ["unpaid", "canceled", "expired"])
-      expect(statusText(value)).toContain("read-only");
-    expect(statusText("active")).toBe("Active");
+      expect(statusText(value)).toContain("lecture seule");
+    expect(statusText("active")).toBe("Actif");
   });
 });
