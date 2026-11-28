@@ -10,7 +10,7 @@ export function startCalendarReminderJob(options: {
   store: MailCredentialStore;
   origin: string;
   dispatcher: DetailedNotificationDispatcher;
-  publicKey: string;
+  publicKey: string | undefined;
   onError: () => void;
 }) {
   const job = createCalendarReminders({

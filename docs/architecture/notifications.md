@@ -21,6 +21,22 @@ successful send clears the backoff. A push provider's acceptance is not proof
 that a device displayed the notification. The subscription and test API
 limits are per API process.
 
+## Android apps
+
+The Esuno Android apps register their FCM token with
+`POST /push/devices/register` (`app`, `platform: "android"`, `token`,
+`products`, optional `timeZone`) and remove it with
+`POST /push/devices/unregister`. Each product becomes a subscription row with
+the endpoint `fcm:<product>:<token>`, owned by the account and session that
+registered it; registering a token removes its rows of any other account,
+since a phone follows the account signed in on it. The dispatcher's transport
+routes these rows to FCM HTTP v1 (`FCM_SERVICE_ACCOUNT_FILE`) and the others
+to Web Push, so tags, the mail privacy preference, back-off and session
+cleanup behave the same. FCM receives a data-only message (`v`, `product`,
+`kind`, `title`, `body`, `url`, `tag`); the app builds the notification.
+`UNREGISTERED` or an invalid token removes the row; a refused sender
+(401/403) only backs off. Either Web Push or FCM is enough to enable push.
+
 ## Calendar reminders
 
 Calendar alarms come from the mailbox's CalDAV events through Stalwart's

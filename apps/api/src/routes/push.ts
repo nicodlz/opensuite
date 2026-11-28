@@ -11,9 +11,13 @@ const service = (context: ApiContext) => {
   return context.push;
 };
 export const pushRouter = push.router({
-  publicKey: push.publicKey
-    .use(requireSession)
-    .handler(({ context }) => ({ publicKey: service(context).publicKey })),
+  publicKey: push.publicKey.use(requireSession).handler(({ context }) => {
+    const publicKey = service(context).publicKey;
+    // Native push only: browsers cannot subscribe on this server.
+    if (publicKey === undefined)
+      throw new ORPCError("SERVICE_UNAVAILABLE", { status: 503 });
+    return { publicKey };
+  }),
   subscribe: push.subscribe
     .use(requireSession)
     .handler(async ({ context, input }) => {
@@ -66,6 +70,30 @@ export const pushRouter = push.router({
         input.product,
         input.endpoint,
       );
+      return { ok: true as const };
+    }),
+  registerDevice: push.registerDevice
+    .use(requireSession)
+    .handler(async ({ context, input }) => {
+      if (!context.pushSubscribeLimit(context.actor.id))
+        throw new ORPCError("TOO_MANY_REQUESTS");
+      if (
+        !(await service(context).store.registerDevice(
+          context.actor.id,
+          input,
+          context.actor.sessionId,
+        ))
+      )
+        throw new ORPCError("CONFLICT");
+      return { ok: true as const };
+    }),
+  unregisterDevice: push.unregisterDevice
+    .use(requireSession)
+    .handler(async ({ context, input }) => {
+      // Signing out must work even when push is not configured.
+      const store = context.push?.store ?? context.pushCleanup;
+      if (!store) throw new ORPCError("SERVICE_UNAVAILABLE", { status: 503 });
+      await store.unregisterDevice(context.actor.id, input.token);
       return { ok: true as const };
     }),
   test: push.test.use(requireSession).handler(async ({ context, input }) => {

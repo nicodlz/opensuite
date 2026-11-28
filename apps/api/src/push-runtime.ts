@@ -37,9 +37,17 @@ import {
 } from "@opensuite/db";
 import { createNotificationDispatcher } from "@opensuite/core/services/notifications";
 import { createWebPushTransport } from "@opensuite/core/adapters/web-push";
+import {
+  createFcmTransport,
+  createRoutingTransport,
+} from "@opensuite/core/adapters/fcm";
 import { migrationMailTools } from "@opensuite/core/adapters/migration-mail";
 import { createMailMigrationService } from "@opensuite/core/services/migration-mail";
-import { loadVapidConfig, loadMailPushConfig } from "./config.ts";
+import {
+  loadFcmConfig,
+  loadVapidConfig,
+  loadMailPushConfig,
+} from "./config.ts";
 import type { PushProduct } from "@opensuite/contracts";
 
 export function createMailImport(
@@ -62,29 +70,43 @@ export function createMailImport(
   });
 }
 
-/** Missing VAPID disables only push; no secret values enter diagnostics. */
+/**
+ * Web Push needs VAPID keys, native push an FCM service account; either one
+ * enables push. Missing both disables only push; no secret values enter
+ * diagnostics.
+ */
 export async function configurePush(
   env: Readonly<Record<string, string | undefined>>,
   db: PrismaClient,
   subject: string,
   warn: () => void,
   logFailure: (event: { product: PushProduct; status: number | null }) => void,
+  warnFcm: () => void = () => {},
 ) {
-  const vapid = await loadVapidConfig(env);
-  if (vapid.isErr()) {
-    warn();
-    return undefined;
-  }
-  const store = createPushStore(db, vapid.value.publicKey);
+  const [vapid, fcm] = await Promise.all([
+    loadVapidConfig(env),
+    loadFcmConfig(env),
+  ]);
+  if (vapid.isErr()) warn();
+  if (fcm.isErr()) warnFcm();
+  const account = fcm.isOk() ? fcm.value : undefined;
+  if (vapid.isErr() && account === undefined) return undefined;
+  const publicKey = vapid.isOk() ? vapid.value.publicKey : undefined;
+  const store = createPushStore(db, publicKey);
   return {
-    publicKey: vapid.value.publicKey,
+    publicKey,
     store,
     dispatcher: createNotificationDispatcher(
       store,
-      createWebPushTransport(
-        vapid.value.publicKey,
-        vapid.value.privateKey,
-        subject,
+      createRoutingTransport(
+        vapid.isOk()
+          ? createWebPushTransport(
+              vapid.value.publicKey,
+              vapid.value.privateKey,
+              subject,
+            )
+          : undefined,
+        account === undefined ? undefined : createFcmTransport(account),
       ),
       () => new Date(),
       logFailure,

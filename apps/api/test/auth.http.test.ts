@@ -13,6 +13,7 @@ import {
   configureApplicationRole,
   createAccountStore,
   createDatabase,
+  type PrismaClient,
   createMailboxStore,
 } from "@opensuite/db";
 import type { FastifyInstance } from "fastify";
@@ -38,6 +39,8 @@ let directSignUp: (account: {
   password: string;
 }) => Promise<unknown>;
 let directHandler: (request: Request) => Promise<Response>;
+let sessionForRequest: ReturnType<typeof createIdentity>["sessionForRequest"];
+let rawDb: PrismaClient;
 let disconnect = () => Promise.resolve();
 const provisioned = new Set<string>();
 const resolved = () => Promise.resolve();
@@ -113,6 +116,8 @@ beforeAll(async () => {
       mayStartSession: (userId) => Promise.resolve(provisioned.has(userId)),
     });
     directSignUp = (account) => identity.api.signUpEmail({ body: account });
+    sessionForRequest = identity.sessionForRequest;
+    rawDb = db;
     directHandler = identity.handler;
     const direct = await identity.handler(
       new Request(`${origin}/api/auth/sign-up/email`, {
@@ -154,7 +159,8 @@ beforeAll(async () => {
         trustedOrigins: [origin, calendarOrigin],
         productOrigins: { mail: origin, calendar: calendarOrigin },
         actor: async (headers) => {
-          const session = await identity.api.getSession({ headers });
+          // As in production (auth/runtime.ts): no renewal outside get-session.
+          const session = await identity.sessionForRequest(headers);
           if (session === null) return null;
           const actor = await accounts.actor(session.user.id);
           return actor.isOk() ? actor.value : null;
@@ -822,6 +828,56 @@ describe("identity over HTTP", () => {
         .getSetCookie()
         .some((cookie) => cookie.includes("session_token=")),
     ).toBe(false);
+  });
+  it("keeps a sign-in for 30 days of use and renews it only where the cookie is renewed", async () => {
+    const account = {
+      email: "keeper@example.test",
+      name: "Keeper",
+      password: "keeper-strong-password",
+    };
+    await directSignUp(account);
+    const signIn = await post("sign-in/email", {
+      email: account.email,
+      password: account.password,
+    });
+    // A persistent cookie (Max-Age), never a browser-session cookie.
+    const token = signIn.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("__Host-opensuite.session_token="));
+    expect(token).toMatch(/;\s*Max-Age=2592000(;|$)/i);
+    expect(signIn.headers.getSetCookie().join(" ")).not.toMatch(
+      /dont_remember/,
+    );
+    const cookie = cookieOf(signIn);
+    const user = await rawDb.user.findUniqueOrThrow({
+      where: { email: account.email },
+    });
+    // Two days later: renewal is due (updateAge is one day).
+    const due = new Date(Date.now() + 28 * 24 * 3600 * 1000);
+    await rawDb.session.updateMany({
+      where: { userId: user.id },
+      data: { expiresAt: due },
+    });
+    // API calls see the session but do not renew it behind the cookie's back.
+    const seen = await sessionForRequest(new Headers({ cookie }));
+    expect(seen?.user.id).toBe(user.id);
+    expect(
+      (await rawDb.session.findFirstOrThrow({ where: { userId: user.id } }))
+        .expiresAt,
+    ).toEqual(due);
+    // get-session renews both the session and the cookie.
+    const renewed = await fetch(`${base}/auth/get-session`, {
+      headers: { cookie },
+    });
+    expect(renewed.status).toBe(200);
+    expect(renewed.headers.getSetCookie().join(" ")).toMatch(
+      /__Host-opensuite\.session_token=[^;]+;\s*Max-Age=2592000/i,
+    );
+    expect(
+      (
+        await rawDb.session.findFirstOrThrow({ where: { userId: user.id } })
+      ).expiresAt.getTime(),
+    ).toBeGreaterThan(Date.now() + 29 * 24 * 3600 * 1000);
   });
   it("signs up, signs in with a secure cookie, and rejects a foreign origin", async () => {
     const data = {

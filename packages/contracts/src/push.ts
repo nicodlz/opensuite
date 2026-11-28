@@ -49,6 +49,28 @@ const subscription = product
   })
   .strict();
 const success = z.object({ ok: z.literal(true) });
+/** Esuno Android apps (one package per app, see the mobile shell). */
+export const PushDeviceApp = z.enum(["esuno", "mail", "drive", "agenda"]);
+export type PushDeviceApp = z.infer<typeof PushDeviceApp>;
+/** FCM registration token of one app installation. */
+const deviceToken = z
+  .string()
+  .min(32)
+  .max(4096)
+  .regex(/^[A-Za-z0-9:_-]+$/);
+const device = z
+  .object({
+    app: PushDeviceApp,
+    platform: z.literal("android"),
+    token: deviceToken,
+    // Esuno only takes the products whose own app is not installed.
+    products: z
+      .array(PushProduct)
+      .max(3)
+      .refine((list) => new Set(list).size === list.length),
+    timeZone: timeZone.optional(),
+  })
+  .strict();
 export const pushContract = {
   publicKey: oc
     .route({ method: "GET", path: "/push/public-key" })
@@ -69,6 +91,15 @@ export const pushContract = {
   unsubscribe: oc
     .route({ method: "POST", path: "/push/unsubscribe" })
     .input(product.extend({ endpoint }).strict())
+    .output(success),
+  /** Native app installations; FCM delivers to them alongside Web Push. */
+  registerDevice: oc
+    .route({ method: "POST", path: "/push/devices/register" })
+    .input(device)
+    .output(success),
+  unregisterDevice: oc
+    .route({ method: "POST", path: "/push/devices/unregister" })
+    .input(z.object({ token: deviceToken }).strict())
     .output(success),
   test: oc
     .route({ method: "POST", path: "/push/test" })

@@ -1,4 +1,4 @@
-import { createECDH } from "node:crypto";
+import { createECDH, createPrivateKey } from "node:crypto";
 import { err, ok, type Result } from "neverthrow";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -326,6 +326,36 @@ export async function loadVapidConfig(
     return err<never, ConfigError>({
       kind: "invalid_environment",
       issues: ["VAPID secrets unavailable or invalid"],
+    });
+  }
+}
+
+/**
+ * FCM HTTP v1 sender for the Esuno Android apps: a Google service account key
+ * read from FCM_SERVICE_ACCOUNT_FILE. Unset means no native push; the key is
+ * never included in diagnostics.
+ */
+export async function loadFcmConfig(
+  env: Readonly<Record<string, string | undefined>>,
+) {
+  const file = env["FCM_SERVICE_ACCOUNT_FILE"];
+  if (file === undefined || file === "") return ok(undefined);
+  try {
+    const account = z
+      .object({
+        type: z.literal("service_account"),
+        project_id: z.string().regex(/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/),
+        client_email: z.email(),
+        private_key: z.string().includes("PRIVATE KEY"),
+        token_uri: z.url().refine((value) => value.startsWith("https://")),
+      })
+      .parse(JSON.parse(await readFile(file, "utf8")));
+    createPrivateKey(account.private_key);
+    return ok(account);
+  } catch {
+    return err<never, ConfigError>({
+      kind: "invalid_environment",
+      issues: ["FCM service account unavailable or invalid"],
     });
   }
 }

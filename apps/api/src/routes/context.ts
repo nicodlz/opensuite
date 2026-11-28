@@ -33,7 +33,8 @@ export interface ApiContext {
   readonly claimLimit: (kind: "status" | "claim") => boolean;
   readonly push:
     | {
-        publicKey: string;
+        /** Undefined when only native (FCM) push is configured. */
+        publicKey: string | undefined;
         store: ReturnType<typeof createPushStore>;
         dispatcher: NotificationDispatcher;
       }
