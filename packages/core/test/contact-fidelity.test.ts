@@ -47,7 +47,7 @@ describe("contact fidelity and backward compatibility", () => {
       name: "Fresh",
       emails: ["fresh@example.test"],
       uid: "new-uid",
-      phones: { p: { number: "+33123456789" } },
+      phoneDetails: { p: { number: "+33123456789" } },
       vCard: {
         properties: [
           ["uid", {}, "text", "old-uid"],
@@ -77,12 +77,13 @@ describe("contact fidelity and backward compatibility", () => {
         {
           name: "X",
           emails: [],
-          phones: { p: { number: "+33123456789", label: "Old" } },
+          phoneDetails: { p: { number: "+33123456789", label: "Old" } },
         },
       ]),
     )[0]?.contact;
-    if (!parsed?.phones?.["p0"]) throw new Error("Missing imported phone");
-    parsed.phones["p0"].label = "New";
+    if (!parsed?.phoneDetails?.["p0"])
+      throw new Error("Missing imported phone");
+    parsed.phoneDetails["p0"].label = "New";
     const changed = serializeCards([parsed]);
     expect(changed).not.toContain("Old");
     expect(changed.match(/^[a-z0-9-]+\.X-ABLABEL:/gim)).toHaveLength(1);
@@ -106,7 +107,7 @@ describe("contact fidelity and backward compatibility", () => {
     const desired = ContactContentSchema.parse({
       name: "X",
       emails: [],
-      phones: { p: { number: "123", label: "New" } },
+      phoneDetails: { p: { number: "123", label: "New" } },
       vCard,
     });
     expect(contactVcardCodec.create(desired, "book")).toMatchObject({
@@ -295,7 +296,7 @@ describe("contact fidelity and backward compatibility", () => {
     const phone = parseCards(
       card("item1.TEL:123\r\nitem1.X-ABLABEL:Portable"),
     )[0]?.contact;
-    expect(phone?.phones?.["p0"]?.label).toBe("Portable");
+    expect(phone?.phoneDetails?.["p0"]?.label).toBe("Portable");
   });
 
   it("keeps parameter lists and comma-containing list members without global design mutation", () => {
@@ -337,7 +338,7 @@ describe("contact fidelity and backward compatibility", () => {
       name: "X",
       emails: ["a@example.test"],
       emailDetails: { e: { address: "a@example.test", label: "Old" } },
-      phones: { p: { number: "123", label: "New" } },
+      phoneDetails: { p: { number: "123", label: "New" } },
       vCard: {
         convertedProperties: {
           "/emails/e/address": { parameters: { group: "item1" } },
@@ -351,7 +352,7 @@ describe("contact fidelity and backward compatibility", () => {
     expect(new Set(labels.map((line) => line.split(".")[0])).size).toBe(2);
     const parsed = parseCards(serialized)[0]?.contact;
     expect(parsed?.emailDetails?.["e0"]?.label).toBe("Old");
-    expect(parsed?.phones?.["p0"]?.label).toBe("New");
+    expect(parsed?.phoneDetails?.["p0"]?.label).toBe("New");
   });
 
   it("preserves literal backslashes in vCard parameter values", () => {
@@ -370,7 +371,7 @@ describe("contact fidelity and backward compatibility", () => {
     const contact = ContactContentSchema.parse({
       name: "X",
       emails: [],
-      phones: { "a/b~c": { number: "123" } },
+      phoneDetails: { "a/b~c": { number: "123" } },
       vCard: {
         convertedProperties: {
           "phones/a~1b~0c/number": { parameters: { "x-native": "kept" } },
@@ -409,7 +410,7 @@ describe("contact fidelity and backward compatibility", () => {
 
   it.each([
     {
-      field: "phones",
+      field: "phoneDetails",
       entry: { number: "+33123456789" },
       path: "/phones/a~1b~0c/number",
     },
@@ -571,7 +572,7 @@ describe("contact fidelity and backward compatibility", () => {
       contactVcardCodec.patch(stored, {
         name: "X",
         emails: ["a@example.test"],
-        phones: null,
+        phoneDetails: null,
       }),
     ).toMatchObject({ phones: null });
   });
@@ -579,9 +580,9 @@ describe("contact fidelity and backward compatibility", () => {
     const contact = parseCards(
       card("TEL;TYPE=home,cell;X-CUSTOM=kept:+33123456789"),
     )[0]?.contact;
-    expect(contact?.phones?.["p0"]?.number).toBe("+33123456789");
-    if (!contact?.phones?.["p0"]) throw new Error("Missing phone");
-    contact.phones["p0"].number = "+33987654321";
+    expect(contact?.phoneDetails?.["p0"]?.number).toBe("+33123456789");
+    if (!contact?.phoneDetails?.["p0"]) throw new Error("Missing phone");
+    contact.phoneDetails["p0"].number = "+33987654321";
     const text = serializeCards([contact]);
     expect(text).toContain("+33987654321");
     expect(text).not.toContain("+33123456789");
@@ -685,7 +686,7 @@ describe("contact fidelity and backward compatibility", () => {
       contact: ContactContentSchema.parse({
         name,
         emails: [],
-        phones: { p: { number: "+33123456789" } },
+        phoneDetails: { p: { number: "+33123456789" } },
       }),
       warnings: [],
     }));

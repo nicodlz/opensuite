@@ -18,6 +18,7 @@ import { createRoot } from "react-dom/client";
 
 import { ORPCError } from "@orpc/client";
 import { AuthError } from "./auth/client.ts";
+import { clearSessionCache } from "./auth/session-boundary.tsx";
 import {
   liveMigrationClients,
   MigrationClientsProvider,
@@ -35,14 +36,11 @@ import {
   liveRecipientSuggest,
   RecipientSuggestProvider,
 } from "./mail/recipients.ts";
-import { useDocumentTitle } from "./ui/document-title.ts";
+import { Titled } from "./ui/titled.tsx";
 import { ToastProvider } from "./ui/toast.tsx";
 import { parseDriveSearch } from "./drive/location.ts";
 import { parseContactsSearch } from "./contacts/location.ts";
-import {
-  ContactsClientProvider,
-  liveContactsClient,
-} from "./contacts/clients.tsx";
+import { ContactsClientProvider } from "./contacts/clients.tsx";
 
 // The bootstrap has already resolved the origin and selected app metadata.
 const layout = activeLayout();
@@ -122,9 +120,9 @@ const ContactsPage = lazy(() =>
 );
 // The development server uses a synthetic address book; production builds
 // never include it.
-const contactsClient = import.meta.env.DEV
+const contactsFixture = import.meta.env.DEV
   ? (await import("./dev-data/contacts.ts")).fakeContactsClient
-  : liveContactsClient();
+  : undefined;
 const MailSettingsPage = lazy(() =>
   import("./mail/settings/settings-page.tsx").then((module) => ({
     default: module.MailSettingsPage,
@@ -154,12 +152,6 @@ const queryClient = new QueryClient({
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
 }
-/** Browser tab title for routes that have no application shell. */
-function Titled({ title, children }: { title: string; children: ReactNode }) {
-  useDocumentTitle(`${title} · Esuno`);
-  return children;
-}
-
 const rootRoute = createRootRoute({ component: Outlet });
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -233,9 +225,9 @@ const exportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings/export",
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <Lazy>
-        <ContactsClientProvider value={contactsClient}>
+        <ContactsClientProvider fixture={contactsFixture}>
           <ExportPage />
         </ContactsClientProvider>
       </Lazy>
@@ -273,7 +265,7 @@ const migrationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings/migration",
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <Lazy>
         <MigrationPage />
       </Lazy>
@@ -284,7 +276,7 @@ const migrationWizardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings/migration/new",
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <Lazy>
         <MigrationWizard />
       </Lazy>
@@ -295,7 +287,7 @@ const migrationJobRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings/migration/$kind/$jobId",
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <Lazy>
         <MigrationJobPage />
       </Lazy>
@@ -306,7 +298,7 @@ const mailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/mail",
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <MailWithExport />
       <Suspense fallback={null}>
         <MigrationOffer />
@@ -355,9 +347,9 @@ const contactsRoute = createRoute({
   path: "/contacts",
   validateSearch: parseContactsSearch,
   component: () => (
-    <Protected>
+    <Protected mailCache>
       <Lazy>
-        <ContactsClientProvider value={contactsClient}>
+        <ContactsClientProvider fixture={contactsFixture}>
           <ContactsPage />
         </ContactsClientProvider>
       </Lazy>
@@ -481,6 +473,7 @@ const router = createRouter({
 });
 window.addEventListener("opensuite-session-expired", () => {
   void queryClient.cancelQueries().then(() => {
+    clearSessionCache(queryClient);
     queryClient.clear();
     // Sibling origins sign in again through the sign-in origin.
     if (layout.split && layout.host !== "mail" && startHandoff())
@@ -495,7 +488,6 @@ declare module "@tanstack/react-router" {
 }
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
-// A move to another origin is already under way; do not start this one.
 if (moved === null || !/^https?:/.test(moved))
   createRoot(root).render(
     <QueryClientProvider client={queryClient}>

@@ -6,7 +6,7 @@ import outboundDoc from "../../../../docs/operations/outbound.md?url";
 import backupDoc from "../../../../docs/operations/backup.md?url";
 import developmentDoc from "../../../../docs/development.md?url";
 import { domainsClient } from "../domains/client.ts";
-import { accountId, mailClient } from "../mail/client.ts";
+import { useTestMessage } from "./test-message.ts";
 import { Button } from "../ui/button.tsx";
 import { meQuery, setupClient } from "./client.ts";
 import { dkimStatus, formatAge, statusLabel, stepStatuses } from "./model.ts";
@@ -140,7 +140,9 @@ export function SetupPage() {
     mutationFn: (user: { email: string; name: string; password: string }) =>
       setupClient.createUser(user),
     onSuccess: async () => {
-      setMessage("Utilisateur créé. Transmettez le mot de passe initial de façon sécurisée.");
+      setMessage(
+        "Utilisateur créé. Transmettez le mot de passe initial de façon sécurisée.",
+      );
       await queryClient.invalidateQueries({ queryKey: ["setup-users"] });
     },
     onError: () => {
@@ -149,34 +151,7 @@ export function SetupPage() {
       );
     },
   });
-  const send = useMutation({
-    mutationFn: async (recipient: string) => {
-      const draft = await mailClient.createDraft({
-        accountId,
-        draft: {
-          to: [{ email: recipient }],
-          cc: [],
-          bcc: [],
-          subject: "Test d’envoi Esuno",
-          textBody: "Ceci est un message de test envoyé depuis la configuration d’Esuno.",
-          htmlBody: "<p>Ceci est un message de test envoyé depuis la configuration d’Esuno.</p>",
-          attachmentBlobIds: [],
-          references: [],
-        },
-      });
-      await mailClient.send({ accountId, draftId: draft.id });
-    },
-    onSuccess: () => {
-      setSent(true);
-      setMessage(
-        "Message de test placé dans la file d’envoi. Confirmez sa remise séparément.",
-      );
-    },
-    onError: () =>
-      setMessage(
-        "L’envoi du test a échoué ou son résultat est inconnu. Vérifiez vos brouillons et la file d’envoi avant de réessayer.",
-      ),
-  });
+  const send = useTestMessage(setSent, setMessage);
   if (me.isPending)
     return (
       <div className="settings-page esuno-mono">
@@ -231,8 +206,8 @@ export function SetupPage() {
         {step === 0 && (
           <>
             <p>
-              Les vérifications utilisent les sondes de disponibilité de l’API et
-              de Drive. Un signal absent est indiqué comme indisponible.
+              Les vérifications utilisent les sondes de disponibilité de l’API
+              et de Drive. Un signal absent est indiqué comme indisponible.
             </p>
             <ul className="setup-checks">
               <li>
@@ -264,7 +239,9 @@ export function SetupPage() {
             </ul>
             {status.isPending && <p>Vérification des dépendances…</p>}
             {status.isError && (
-              <p role="alert">Les vérifications des dépendances sont indisponibles.</p>
+              <p role="alert">
+                Les vérifications des dépendances sont indisponibles.
+              </p>
             )}
             {status.data?.backupAgeSeconds !== null &&
               status.data?.backupAgeSeconds !== undefined && (
@@ -275,15 +252,15 @@ export function SetupPage() {
                 </p>
               )}
             <p>
-              Le stockage objet reflète la vérification du compartiment de Drive ;
-              vérifiez séparément le stockage des e-mails.{" "}
+              Le stockage objet reflète la vérification du compartiment de Drive
+              ; vérifiez séparément le stockage des e-mails.{" "}
               <a href={backupDoc}>Sauvegarde et restauration</a>
             </p>
             {status.data?.backup === "unknown" && (
               <p>
                 La fraîcheur des sauvegardes nécessite que le répertoire de
-                marqueurs de l’observateur soit monté en lecture seule dans l’API
-                et que SETUP_BACKUP_MARKER désigne le fichier marqueur.
+                marqueurs de l’observateur soit monté en lecture seule dans
+                l’API et que SETUP_BACKUP_MARKER désigne le fichier marqueur.
               </p>
             )}
             <Button
@@ -307,15 +284,17 @@ export function SetupPage() {
                 Le basculement des MX est une opération manuelle validée par le
                 propriétaire.
               </strong>{" "}
-              Notez les routes actuelles et validez le flux de messagerie avant de
-              basculer. Voir{" "}
+              Notez les routes actuelles et validez le flux de messagerie avant
+              de basculer. Voir{" "}
               <a href={`${domainDoc}#removal-and-recovery`}>
                 retour arrière et restauration du domaine
               </a>
               .
             </p>
             {domains.isPending && <p>Chargement des domaines…</p>}
-            {domains.isError && <p role="alert">Impossible de charger les domaines.</p>}
+            {domains.isError && (
+              <p role="alert">Impossible de charger les domaines.</p>
+            )}
             {!domain && !domains.isPending && !domains.isError && (
               <DomainForm
                 busy={add.isPending}
@@ -344,8 +323,8 @@ export function SetupPage() {
                   ) : (
                     <>
                       <p>
-                        Enregistrez l’adresse de votre boîte d’administrateur pour
-                        la réception.
+                        Enregistrez l’adresse de votre boîte d’administrateur
+                        pour la réception.
                       </p>
                       <Button
                         variant="secondary"
@@ -378,7 +357,8 @@ export function SetupPage() {
                         Nom : <code className="selectable">{record.name}</code>
                       </div>
                       <div>
-                        Valeur : <code className="selectable">{record.value}</code>
+                        Valeur :{" "}
+                        <code className="selectable">{record.value}</code>
                       </div>
                       <Button
                         variant="ghost"
@@ -400,7 +380,8 @@ export function SetupPage() {
                         size="small"
                         onClick={() =>
                           void navigator.clipboard.writeText(record.value).then(
-                            () => setMessage("Valeur de l’enregistrement copiée."),
+                            () =>
+                              setMessage("Valeur de l’enregistrement copiée."),
                             () =>
                               setMessage(
                                 "Copie impossible. Sélectionnez la valeur pour la copier.",
@@ -439,7 +420,9 @@ export function SetupPage() {
               L’état du relais utilise la connexion de gestion du fournisseur et
               contrôle les réglages enregistrés ; il ne prouve ni les
               identifiants, ni la remise effective, ni l’alignement DKIM.{" "}
-              <a href={outboundDoc}>Configuration de l’envoi et retour arrière</a>
+              <a href={outboundDoc}>
+                Configuration de l’envoi et retour arrière
+              </a>
             </p>
             <TestMessageForm
               busy={send.isPending}
@@ -449,8 +432,8 @@ export function SetupPage() {
             />
             <p>
               L’envoi place un message de votre propre boîte dans la file
-              d’attente ; confirmez sa réception et examinez séparément les échecs
-              de remise.
+              d’attente ; confirmez sa réception et examinez séparément les
+              échecs de remise.
             </p>
           </>
         )}
@@ -464,8 +447,8 @@ export function SetupPage() {
                   ? managedDomains.join(", ")
                   : (status.data?.mailDomain ?? "le MAIL_DOMAIN configuré")}
               </strong>
-              . Ajoutez d’abord un domaine pour l’utiliser. L’inscription publique
-              reste désactivée.
+              . Ajoutez d’abord un domaine pour l’utiliser. L’inscription
+              publique reste désactivée.
             </p>
             <CreateUserForm
               managedDomains={managedDomains}
@@ -486,17 +469,21 @@ export function SetupPage() {
             {users.data && (
               <p>
                 {users.data.length} compte{users.data.length === 1 ? "" : "s"}{" "}
-                actif{users.data.length === 1 ? "" : "s"}, administrateurs compris.
+                actif{users.data.length === 1 ? "" : "s"}, administrateurs
+                compris.
               </p>
             )}
-            {users.isError && <p role="alert">Impossible de charger les comptes.</p>}
+            {users.isError && (
+              <p role="alert">Impossible de charger les comptes.</p>
+            )}
           </>
         )}
         {step === 4 && (
           <>
             <p>
-              Vérifiez l’état actuel avant d’utiliser la suite. Les vérifications
-              inconnues ou à faire demandent encore votre attention.
+              Vérifiez l’état actuel avant d’utiliser la suite. Les
+              vérifications inconnues ou à faire demandent encore votre
+              attention.
             </p>
             <ul className="setup-checks">
               {titles.slice(0, 4).map((title, index) => (

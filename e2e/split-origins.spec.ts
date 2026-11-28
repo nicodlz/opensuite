@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
 import { createECDH, createHmac, randomUUID } from "node:crypto";
+import { createMailService } from "@opensuite/core/services/mail";
+import { createMailMigrationService } from "@opensuite/core/services/migration-mail";
+import { createDirectMigrationService } from "@opensuite/core/services/migration-direct";
+import { migrationMailTools } from "@opensuite/core/adapters/migration-mail";
+import { directMigrationTools } from "@opensuite/core/adapters/migration-direct";
+import { createContactsService } from "@opensuite/core/services/contacts";
+import { contactVcardCodec } from "@opensuite/core/adapters/contacts";
+import type { Actor } from "@opensuite/core/services/accounts";
+import { err, ok } from "neverthrow";
 import { createNotificationDispatcher } from "@opensuite/core/services/notifications";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -22,7 +31,8 @@ import {
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
 import { createIdentity } from "../apps/api/src/auth/identity.ts";
-import { buildServer } from "../apps/api/src/server.ts";
+import { sessionBinding } from "../apps/api/src/auth/session-binding.ts";
+import { buildServer, createCalendarImport } from "../apps/api/src/server.ts";
 
 // Real production bundle, real API and Better Auth on PostgreSQL, served on
 // three *.localhost origins (secure contexts in Chromium) plus plain localhost.
@@ -38,6 +48,16 @@ let drive = "";
 let calendar = "";
 let single = "";
 const user = { email: "split@example.test", password: "split-strong-password" };
+const raceA = {
+  email: "race-a@example.test",
+  password: "race-a-strong-password",
+};
+const raceB = {
+  email: "race-b@example.test",
+  password: "race-b-strong-password",
+};
+const raceCalls: string[] = [];
+const raceIds = new Map<string, string>();
 const mfa = {
   email: "mfa-split@example.test",
   password: "mfa-strong-password",
@@ -49,6 +69,10 @@ const keyUser = {
 const totpUser = {
   email: "totp-ui@example.test",
   password: "totp-ui-strong-password",
+};
+const rotationUser = {
+  email: "rotation-ui@example.test",
+  password: "rotation-ui-strong-password",
 };
 let totpSecret = "";
 let pushSession = "";
@@ -235,7 +259,7 @@ test.beforeAll(async () => {
     mayStartSession: (userId) => Promise.resolve(provisioned.has(userId)),
   });
   await Promise.all(
-    [user, mfa, keyUser, totpUser].map((account) =>
+    [user, raceA, raceB, mfa, keyUser, totpUser, rotationUser].map((account) =>
       identity.api.signUpEmail({ body: { ...account, name: "Split" } }),
     ),
   );
@@ -282,7 +306,119 @@ test.beforeAll(async () => {
   const pushStore = createPushStore(db);
   const vapid = createECDH("prime256v1");
   vapid.generateKeys();
+  const store = {
+    getForOwner: () => Promise.resolve(err({ kind: "not_found" as const })),
+  };
+  const testMail = {
+    ...createMailService({ store, origin: mail }),
+    mailboxes: (actor: Actor) => {
+      raceCalls.push(`mail:${actor.email}`);
+      return Promise.resolve(
+        ok({
+          mailboxes: [
+            {
+              id: "inbox",
+              name: actor.email,
+              role: "inbox" as const,
+              total: 0,
+              unread: 0,
+            },
+          ],
+        }),
+      );
+    },
+  };
+  const testContacts = {
+    ...createContactsService({ store, origin: mail, codec: contactVcardCodec }),
+    list: (actor: Actor) => {
+      raceCalls.push(`contacts:${actor.email}`);
+      return Promise.resolve(
+        ok({ contacts: [], state: actor.email, position: 0, total: 0 }),
+      );
+    },
+  };
+  // These services use real account-scoped database reads. Each user has
+  // distinctive jobs, so an accidental B response is observable in A's cache.
+  await Promise.all(
+    [raceA, raceB].map(async (account) => {
+      const record = await db.user.findUniqueOrThrow({
+        where: { email: account.email },
+      });
+      raceIds.set(account.email, record.id);
+      await db.mailImportJob.createMany({
+        data: [
+          {
+            id: `archive-${record.id}`,
+            status: "completed",
+            userId: record.id,
+            accountId: record.id,
+            format: "eml",
+            variant: "mboxo",
+            mailboxId: "inbox",
+            labels: {},
+          },
+          {
+            id: `direct-${record.id}`,
+            userId: record.id,
+            accountId: record.id,
+            format: "eml",
+            variant: "mboxo",
+            mailboxId: "inbox",
+            labels: {},
+            sourceKind: "gmail",
+          },
+        ],
+      });
+      await db.calendarImportJob.create({
+        data: {
+          id: `calendar-${record.id}`,
+          userId: record.id,
+          accountId: record.id,
+          calendarId: "calendar",
+        },
+      });
+    }),
+  );
+  const migrationStore = {
+    getForOwner: (userId: string) => {
+      raceCalls.push(`migration:${userId}`);
+      if (![...raceIds.values()].includes(userId))
+        return Promise.resolve(err({ kind: "not_found" }));
+      return Promise.resolve(
+        ok({
+          accountId: userId,
+          address: "fixture@example.test",
+          secret: "fixture",
+        }),
+      );
+    },
+  };
+  const migrationOptions = {
+    db,
+    key: "ab".repeat(32),
+    store: migrationStore,
+    origin: "http://127.0.0.1:1",
+  };
   api = await buildServer({
+    migrationMail: createMailMigrationService({
+      ...migrationOptions,
+      tools: migrationMailTools,
+    }),
+    migrationDirect: createDirectMigrationService({
+      ...migrationOptions,
+      tools: directMigrationTools,
+      connectSource: () => Promise.reject(new Error("not used")),
+    }),
+    calendarImport: createCalendarImport(
+      db,
+      {
+        mailboxKey: migrationOptions.key,
+        stalwartOrigin: migrationOptions.origin,
+      },
+      migrationStore,
+    ),
+    mail: testMail,
+    contacts: testContacts,
     push: {
       publicKey: vapid.getPublicKey().toString("base64url"),
       store: pushStore,
@@ -303,6 +439,8 @@ test.beforeAll(async () => {
       publicOrigin: mail,
       trustedOrigins: trusted,
       productOrigins: { mail, drive, calendar },
+      sessionBinding: (actor) =>
+        sessionBinding("split-origin-secret-at-least-32-characters", actor),
       actor: async (headers) => {
         const session = await identity.api.getSession({ headers });
         if (session === null) return null;
@@ -677,7 +815,7 @@ test("closing account security discards a late enrollment response", async ({
   await page.getByRole("menuitem", { name: "Account security" }).click();
   await page.getByLabel("Current password").fill(user.password);
   const gate = Promise.withResolvers<void>();
-  await page.route("**/api/auth/two-factor/enable", async (route) => {
+  await page.route("**/api/bound/auth/two-factor/enable", async (route) => {
     await gate.promise;
     await route.fulfill({
       json: {
@@ -687,7 +825,7 @@ test("closing account security discards a late enrollment response", async ({
       },
     });
   });
-  const requested = page.waitForRequest("**/api/auth/two-factor/enable");
+  const requested = page.waitForRequest("**/api/bound/auth/two-factor/enable");
   await page
     .getByRole("button", { name: "Set up two-factor authentication" })
     .click();
@@ -695,7 +833,7 @@ test("closing account security discards a late enrollment response", async ({
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Account security" }).click();
-  const response = page.waitForResponse("**/api/auth/two-factor/enable");
+  const response = page.waitForResponse("**/api/bound/auth/two-factor/enable");
   gate.resolve();
   await response;
   await expect(page.getByText("late-secret")).toHaveCount(0);
@@ -726,6 +864,210 @@ test("a failed challenge-method lookup offers a retry before showing choices", a
   await expect(page.getByLabel("Code d’authentification")).toBeVisible();
 });
 
+test("mounted Mail and Contacts reject a delayed A session after B signs in with active migration services", async ({
+  page,
+  context,
+}) => {
+  await page.goto(`${mail}/login`);
+  await signIn(page, raceA);
+  await expect(
+    page.getByRole("button", { name: "Account menu" }),
+  ).toBeVisible();
+  raceCalls.length = 0;
+  const received = Promise.withResolvers<void>();
+  const releaseSession = Promise.withResolvers<void>();
+  const releaseFailures = Promise.withResolvers<void>();
+  const statuses: { path: string; status: number }[] = [];
+  let delayed = false;
+  let initialBinding = "";
+  await page.route("**/api/session/bound", async (route) => {
+    const response = await route.fetch();
+    if (!delayed) {
+      initialBinding = z
+        .object({ binding: z.string() })
+        .parse(await response.json()).binding;
+      delayed = true;
+      received.resolve();
+      await releaseSession.promise;
+    }
+    await route.fulfill({ response });
+  });
+  await page.route("**/api/bound/**", async (route) => {
+    const response = await route.fetch();
+    statuses.push({
+      path: new URL(route.request().url()).pathname,
+      status: response.status(),
+    });
+    if (response.status() === 401) await releaseFailures.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.goto(`${mail}/mail`, { waitUntil: "domcontentloaded" });
+    await received.promise;
+    const other = await context.newPage();
+    await other.goto(`${mail}/login`);
+    await signIn(other, raceB);
+    await expect(
+      other.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible();
+    await expect.poll(() => raceCalls).toContain(`mail:${raceB.email}`);
+    await expect
+      .poll(() => raceCalls.some((call) => call.startsWith("migration:")))
+      .toBe(true);
+    const bLists = await other.evaluate(async () => {
+      const session: unknown = await (await fetch("/api/session/bound")).json();
+      if (
+        typeof session !== "object" ||
+        session === null ||
+        typeof Reflect.get(session, "binding") !== "string"
+      )
+        throw new Error("Missing binding");
+      const binding = String(Reflect.get(session, "binding"));
+      return Promise.all(
+        [
+          "/mail/imports/list",
+          "/mail/direct-imports/list",
+          "/migration/calendar/list",
+        ].map(async (path) => {
+          const response = await fetch(`/api/bound${path}`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-opensuite-session-binding": binding,
+            },
+            body: JSON.stringify({ accountId: "default" }),
+          });
+          return { status: response.status, body: await response.text() };
+        }),
+      );
+    });
+    expect(bLists.map((item) => item.status)).toEqual([200, 200, 200]);
+    const bId = raceIds.get(raceB.email);
+    expect(bId).toBeTruthy();
+    for (const item of bLists) expect(item.body).toContain(bId);
+
+    await other.close();
+    raceCalls.length = 0;
+    releaseSession.resolve();
+    await expect(
+      page.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByText(raceA.email, { exact: true })).toBeVisible();
+    await expect(page.getByText(raceB.email, { exact: true })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        statuses.some(
+          (item) =>
+            item.path.endsWith("/mail/mailboxes") && item.status === 401,
+        ),
+      )
+      .toBe(true);
+    await page.getByRole("menuitem", { name: "Account security" }).click();
+    await expect
+      .poll(() =>
+        statuses.some(
+          (item) =>
+            item.path.endsWith("/auth/security-keys/status") &&
+            item.status === 401,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(
+        () =>
+          statuses.filter(
+            (item) =>
+              /(?:mail\/(?:direct-)?imports|migration\/calendar)\/list$/.test(
+                item.path,
+              ) && item.status === 401,
+          ).length,
+      )
+      .toBe(3);
+    await page.getByRole("link", { name: "Export data" }).click();
+    await page.getByRole("button", { name: "Load contacts" }).click();
+    await expect
+      .poll(() =>
+        statuses.some(
+          (item) => item.path.endsWith("/contacts/list") && item.status === 401,
+        ),
+      )
+      .toBe(true);
+    expect(raceCalls).toEqual([]);
+    // Read the actual QueryClientProvider instances in the mounted React tree.
+    const cached = await page.evaluate(() => {
+      const root = document.getElementById("root");
+      if (!root) throw new Error("Missing root");
+      const rootKey = Object.keys(root).find((key) =>
+        key.startsWith("__reactContainer$"),
+      );
+      if (!rootKey) throw new Error("React root unavailable");
+      const seen = new Set<unknown>();
+      const clients = new Set<unknown>();
+      const queue: unknown[] = [Reflect.get(root, rootKey)];
+      while (queue.length) {
+        const node = queue.pop();
+        if (typeof node !== "object" || node === null || seen.has(node))
+          continue;
+        seen.add(node);
+        queue.push(Reflect.get(node, "child"), Reflect.get(node, "sibling"));
+        const props: unknown = Reflect.get(node, "memoizedProps");
+        if (typeof props !== "object" || props === null) continue;
+        const client: unknown = Reflect.get(props, "client");
+        if (
+          typeof client === "object" &&
+          client !== null &&
+          typeof Reflect.get(client, "getQueryCache") === "function"
+        )
+          clients.add(client);
+      }
+      return [...clients].map((client) => {
+        if (typeof client !== "object" || client === null)
+          throw new Error("Invalid client");
+        const getCache: unknown = Reflect.get(client, "getQueryCache");
+        if (typeof getCache !== "function")
+          throw new Error("Missing getQueryCache");
+        const cache: unknown = Reflect.apply(getCache, client, []);
+        if (typeof cache !== "object" || cache === null)
+          throw new Error("Invalid cache");
+        const getAll: unknown = Reflect.get(cache, "getAll");
+        if (typeof getAll !== "function") throw new Error("Missing getAll");
+        const queries: unknown = Reflect.apply(getAll, cache, []);
+        if (!Array.isArray(queries)) throw new Error("Invalid queries");
+        return queries.map((query: unknown): unknown =>
+          typeof query === "object" && query !== null
+            ? Reflect.get(query, "state")
+            : null,
+        );
+      });
+    });
+    expect(cached.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(cached)).toContain(raceA.email);
+    expect(JSON.stringify(cached)).not.toContain(raceB.email);
+    expect(JSON.stringify(cached)).not.toContain(bId);
+    releaseFailures.resolve();
+    await expect(page).toHaveURL(`${mail}/login`);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await signIn(page, raceA);
+    await expect(
+      page.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible();
+    await expect.poll(() => raceCalls).toContain(`mail:${raceA.email}`);
+    const again: unknown = await page.evaluate(async (): Promise<unknown> => {
+      const data: unknown = await (await fetch("/api/session/bound")).json();
+      return data;
+    });
+    expect(z.object({ binding: z.string() }).parse(again).binding).not.toBe(
+      initialBinding,
+    );
+  } finally {
+    releaseSession.resolve();
+    releaseFailures.resolve();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
 test("the real API enrols an authenticator from the displayed QR secret", async ({
   page,
 }) => {
@@ -748,6 +1090,24 @@ test("the real API enrols an authenticator from the displayed QR secret", async 
   await page.getByLabel("Code d’authentification").fill(totp(secret));
   await page.getByRole("button", { name: "Confirm setup" }).click();
   await expect(page.getByRole("status")).toContainText("enabled");
+  await expect(
+    page.getByText("Save your backup codes", { exact: false }).first(),
+  ).toBeVisible();
+  const bindingAfterRotation: unknown = await page.evaluate(
+    async (): Promise<unknown> => {
+      const session: unknown = await (await fetch("/api/session/bound")).json();
+      return session;
+    },
+  );
+  const rotated = z.object({ binding: z.string() }).parse(bindingAfterRotation);
+  const afterRotation = await page.request.post(
+    `${mail}/api/bound/mail/mailboxes`,
+    {
+      headers: { "x-opensuite-session-binding": rotated.binding, origin: mail },
+      data: { accountId: "default" },
+    },
+  );
+  expect(afterRotation.status()).toBe(200);
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -757,6 +1117,75 @@ test("the real API enrols an authenticator from the displayed QR secret", async 
   await expect(
     page.getByRole("button", { name: "Account menu" }),
   ).toBeVisible();
+});
+
+test("closing account security during MFA rotation keeps the new session usable", async ({
+  page,
+}) => {
+  await page.goto(`${mail}/login`);
+  await signIn(page, rotationUser);
+  const openSecurity = async () => {
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Account security" }).click();
+  };
+  await openSecurity();
+  await page.getByLabel("Current password").fill(rotationUser.password);
+  await page
+    .getByRole("button", { name: "Set up two-factor authentication" })
+    .click();
+  const secret = await page.locator("code.auth-secret").first().textContent();
+  if (!secret) throw new Error("Missing authenticator secret");
+
+  const rotateWhileClosed = async (
+    path: string,
+    action: () => Promise<void>,
+  ) => {
+    const upstreamReady = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const pattern = `**/api/bound/auth/two-factor/${path}`;
+    await page.route(pattern, async (route) => {
+      const response = await route.fetch();
+      upstreamReady.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    });
+    try {
+      await action();
+      await upstreamReady.promise;
+      await page.getByRole("button", { name: "Close dialog" }).click();
+      const refreshed = page.waitForResponse("**/api/session/bound");
+      const mailboxes = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/bound/mail/mailboxes") &&
+          response.status() === 200,
+      );
+      release.resolve();
+      expect((await refreshed).status()).toBe(200);
+      if (path === "disable")
+        await page
+          .getByRole("button", { name: "Refresh", exact: true })
+          .click();
+      expect((await mailboxes).status()).toBe(200);
+      await expect(
+        page.getByRole("button", { name: "Account menu" }),
+      ).toBeVisible();
+    } finally {
+      release.resolve();
+      await page.unroute(pattern);
+    }
+  };
+
+  await page.getByLabel("Authenticator code").fill(totp(secret));
+  await rotateWhileClosed("verify-totp", async () => {
+    await page.getByRole("button", { name: "Confirm setup" }).click();
+  });
+  await openSecurity();
+  await page.getByLabel("Current password").fill(rotationUser.password);
+  await rotateWhileClosed("disable", async () => {
+    await page
+      .getByRole("button", { name: "Disable authenticator app" })
+      .click();
+  });
 });
 
 test("an MFA account signs out on calendar and signs in again with its password", async ({

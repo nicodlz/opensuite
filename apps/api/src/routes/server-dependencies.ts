@@ -41,6 +41,7 @@ export interface ServerDependencies {
     /** Whether accounts may use this domain; defaults to `mailDomain` only. */
     readonly isMailDomain?: (domain: string | undefined) => Promise<boolean>;
     readonly actor?: (headers: Headers) => Promise<Actor | null>;
+    readonly sessionBinding?: (actor: Actor) => string | null;
     readonly withPrimaryReservation?: (
       email: string,
       work: () => Promise<Response>,

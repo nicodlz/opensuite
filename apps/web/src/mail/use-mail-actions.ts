@@ -1,7 +1,7 @@
 import type { MailAction, Mailbox, ThreadSummary } from "@opensuite/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type RefObject } from "react";
-import { accountId, mailClient, mailKey } from "./client.ts";
+import { accountId, mailKey, useMailClient } from "./client.ts";
 import { conversationFocus, restingFocus } from "./focus.ts";
 import type { SwipeAction } from "./prefs.ts";
 import type { QuickAction } from "./thread-row.tsx";
@@ -73,6 +73,7 @@ export function useMailActions({
   offer: Offer;
 }) {
   const queryClient = useQueryClient();
+  const mailClient = useMailClient();
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const action = useMutation({
     mutationFn: async ({
@@ -111,7 +112,10 @@ export function useMailActions({
         setReading(true);
       }
       notify({
-        message: "Impossible de mettre à jour la conversation. Réessayez.",
+        message:
+          variables.change.type === "move"
+            ? "Impossible de confirmer le déplacement. Actualisez les dossiers avant de réessayer."
+            : "Impossible de mettre à jour la conversation. Réessayez.",
       });
     },
     onSettled: (_data, _error, { change }) => {
@@ -121,6 +125,10 @@ export function useMailActions({
       if (change.type !== "read" && change.type !== "star")
         void queryClient.invalidateQueries({
           queryKey: [...mailKey, "threads"],
+        });
+      if (change.type === "move")
+        void queryClient.invalidateQueries({
+          queryKey: [...mailKey, "thread"],
         });
     },
   });
@@ -146,8 +154,13 @@ export function useMailActions({
     );
   }
 
-  function perform(threadIds: string[], change: MailAction) {
+  function perform(threadIds: string[], requested: MailAction) {
     if (!threadIds.length) return;
+    // The server moves out of this folder only, keeping the others.
+    const change: MailAction =
+      requested.type === "move"
+        ? { ...requested, fromMailboxId: folder }
+        : requested;
     if (!removes(change)) {
       action.mutate({ threadIds, change });
       if (threadIds.length > 1)
@@ -159,9 +172,17 @@ export function useMailActions({
       () => false,
     );
     const message = actionMessage(change, threadIds.length);
+    // A thread already in the destination cannot be moved back out of it.
+    const already =
+      change.type === "move" &&
+      list.some(
+        (thread) =>
+          threadIds.includes(thread.id) &&
+          thread.mailboxIds.includes(change.mailboxId),
+      );
     moveOn(threadIds);
     clearChecked();
-    if (change.type === "delete") {
+    if (change.type === "delete" || already) {
       notify({ message });
       return;
     }
@@ -175,7 +196,14 @@ export function useMailActions({
         void settled.then(() => {
           action.mutate({
             threadIds,
-            change: { type: "move", mailboxId: from },
+            change:
+              change.type === "move"
+                ? {
+                    type: "move",
+                    mailboxId: from,
+                    fromMailboxId: change.mailboxId,
+                  }
+                : { type: "move", mailboxId: from },
           });
           return undefined;
         });

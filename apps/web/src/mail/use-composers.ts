@@ -2,10 +2,11 @@ import type { DraftContent, Message } from "@opensuite/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { canSendFrom, recipientAddresses } from "../aliases/model.ts";
-import { accountId, mailClient, mailKey } from "./client.ts";
+import { accountId, mailKey, useMailClient } from "./client.ts";
 import type { ComposerState } from "./composer.tsx";
 import { emptyDraft, replyDraft } from "./model.ts";
 import { queueSend } from "./undo-send.ts";
+import { useMailSupportingClients } from "./supporting-clients.ts";
 import { matchRecipients, type AliasMatches } from "./use-mail-data.ts";
 
 type Offer = (offer: {
@@ -39,6 +40,8 @@ export function useComposers({
   onLeave: () => void;
 }) {
   const queryClient = useQueryClient();
+  const mailClient = useMailClient();
+  const { aliases } = useMailSupportingClients();
   const [composers, setComposers] = useState<ComposerState[]>([]);
   const [minimized, setMinimized] = useState<ReadonlySet<string>>(new Set());
   const [discarded, setDiscarded] = useState<ReadonlySet<string>>(new Set());
@@ -162,7 +165,7 @@ export function useComposers({
       queryClient
         .fetchQuery({
           queryKey: ["aliases", "match", addresses],
-          queryFn: () => matchRecipients(addresses),
+          queryFn: () => matchRecipients(aliases, addresses),
           retry: false,
           staleTime: 30_000,
         })

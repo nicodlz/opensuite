@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
+  Actor,
   AccountFailure,
   AccountService,
 } from "@opensuite/core/services/accounts";
@@ -18,6 +19,7 @@ import {
 import { StalwartAdmin } from "@opensuite/jmap/admin";
 import { err, ok, type Result } from "neverthrow";
 import { createIdentity } from "./identity.ts";
+import { sessionBinding } from "./session-binding.ts";
 
 interface RuntimeConfig {
   readonly publicOrigin: string;
@@ -64,7 +66,12 @@ export const createAuthRuntime = (
     mail: config.publicOrigin,
   };
   const trustedOrigins = [
-    ...new Set([config.publicOrigin, ...Object.values(productOrigins)]),
+    ...new Set([
+      config.publicOrigin,
+      ...Object.entries(productOrigins)
+        .filter(([product]) => product !== "music")
+        .map(([, origin]) => origin),
+    ]),
   ];
   const accounts = createAccountStore(db);
   const primaryReservations = createAddressStore(
@@ -277,6 +284,7 @@ export const createAuthRuntime = (
       publicOrigin: config.publicOrigin,
       trustedOrigins,
       productOrigins,
+      sessionBinding: (actor: Actor) => sessionBinding(config.secret, actor),
       mailDomain: config.mailDomain,
       isMailDomain,
       actor: async (headers: Headers) => {

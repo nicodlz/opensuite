@@ -90,7 +90,7 @@ export const buildServer = async (
   const addressLimits = createAliasLimiter();
   const actors = new WeakMap<FastifyRequest, Actor | null>();
   registerRequestHooks(app, dependencies, actors);
-  const downloads = registerDownloads(app, dependencies);
+  const downloads = registerDownloads(app, dependencies, actors);
   const handler = await registerOpenApi(app);
   await registerBillingWebhook(app, dependencies);
   registerInternal(app, dependencies);

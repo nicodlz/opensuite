@@ -1,3 +1,8 @@
+import {
+  bindingMatches,
+  boundGetPaths,
+  boundPaths,
+} from "./session-binding.ts";
 import { requestHeaders } from "./request-headers.ts";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { ServerDependencies } from "../routes/server-dependencies.ts";
@@ -121,6 +126,43 @@ async function checkUpload(
   }
   return undefined;
 }
+function isBoundRoute(method: string, path: string) {
+  const file = /^\/mail\/attachments\/file\/[A-Za-z0-9_-]+$/.test(path);
+  return (
+    (method === "POST" && boundPaths.has(path)) ||
+    (method === "GET" && (file || boundGetPaths.has(path)))
+  );
+}
+async function checkBoundRequest(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  dependencies: ServerDependencies,
+  actors: WeakMap<FastifyRequest, Actor | null>,
+) {
+  const rawPath = request.url.split("?")[0] ?? "";
+  const path = rawPath.slice("/bound".length);
+  if (!isBoundRoute(request.method, path))
+    return reply
+      .code(404)
+      .send({ code: "NOT_FOUND", message: "No such route" });
+  const actor =
+    (await dependencies.identity?.actor?.(requestHeaders(request))) ?? null;
+  const binding =
+    actor === null
+      ? null
+      : (dependencies.identity?.sessionBinding?.(actor) ?? null);
+  if (
+    actor === null ||
+    !bindingMatches(binding, request.headers["x-opensuite-session-binding"])
+  )
+    return reply.code(401).send({
+      code: "UNAUTHORIZED",
+      message: "Session changed or expired",
+    });
+  actors.set(request, actor);
+  void reply.header("cache-control", "private, no-store");
+  return undefined;
+}
 export function registerRequestHooks(
   app: FastifyInstance,
   dependencies: ServerDependencies,
@@ -144,6 +186,8 @@ export function registerRequestHooks(
     if (invalidAuth !== undefined) return invalidAuth;
     const invalidOrigin = checkRequestOrigin(request, reply, dependencies);
     if (invalidOrigin !== undefined) return invalidOrigin;
+    if (request.url.startsWith("/bound/"))
+      return checkBoundRequest(request, reply, dependencies, actors);
     return checkUpload(request, reply, dependencies, actors);
   });
 }

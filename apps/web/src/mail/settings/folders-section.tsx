@@ -1,16 +1,20 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "../../ui/icons.tsx";
-import { accountId, mailClient, mailKey } from "../client.ts";
+import { accountId, mailKey, useMailClient } from "../client.ts";
+import { NewFolderDialog } from "../mail-dialogs.tsx";
+import { useCreateFolder } from "../use-create-folder.ts";
 import { roleLabels, sortFolders } from "./model.ts";
 import { Group, Unavailable } from "./parts.tsx";
 
 /**
- * Lists the real folders from the server. The mail API only reads mailboxes
- * today, so creating, renaming, colouring and deleting are shown disabled
+ * Lists the real folders from the server and creates new ones. The mail API
+ * cannot rename, colour or delete mailboxes yet, so those are shown disabled
  * rather than saved anywhere else.
  */
 export function FoldersSection() {
+  const mailClient = useMailClient();
+  const newFolder = useCreateFolder();
   const query = useQuery({
     queryKey: [...mailKey, "mailboxes"],
     queryFn: () => mailClient.mailboxes({ accountId }),
@@ -21,15 +25,24 @@ export function FoldersSection() {
   return (
     <>
       <Unavailable>
-        La création, le renommage, la couleur et la suppression des dossiers
-        arriveront avec la prochaine version du serveur. Vos dossiers actuels
-        sont affichés ci-dessous.
+        Le renommage, la couleur et la suppression des dossiers arriveront avec
+        la prochaine version du serveur. Vos dossiers actuels sont affichés
+        ci-dessous.
       </Unavailable>
       <div className="mset-actions">
-        <button type="button" className="mset-button" disabled>
+        <button type="button" className="mset-button" onClick={newFolder.start}>
           <Icon name="plus" /> Nouveau dossier
         </button>
       </div>
+      {newFolder.open && (
+        <NewFolderDialog
+          open
+          pending={newFolder.pending}
+          error={newFolder.error}
+          onClose={newFolder.close}
+          onCreate={newFolder.submit}
+        />
+      )}
       {query.isPending ? (
         <output className="mset-muted">Chargement des dossiers…</output>
       ) : query.isError ? (

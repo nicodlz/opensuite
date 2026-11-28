@@ -66,7 +66,7 @@ function missing(existing: unknown, incoming: unknown): unknown {
   return Object.fromEntries(result);
 }
 const mapFields = [
-  "phones",
+  "phoneDetails",
   "addresses",
   "organizations",
   "titles",
@@ -78,7 +78,7 @@ const mapFields = [
 ] as const;
 function identity(field: string, value: unknown): unknown {
   const row = object(value);
-  if (field === "phones") return phoneKey(row["number"]);
+  if (field === "phoneDetails") return phoneKey(row["number"]);
   if (field === "emailDetails")
     return typeof row["address"] === "string"
       ? contactEmailKey(row["address"])
@@ -170,11 +170,11 @@ function combinedProperties(
 function hasPhone(entity: Entity, incoming: ContactContent) {
   if (nameKey(entity.content.name) !== nameKey(incoming.name)) return false;
   const phones = new Set(
-    Object.values(entity.content.phones ?? {})
+    Object.values(entity.content.phoneDetails ?? {})
       .map((phone) => phoneKey(phone.number))
       .filter((key) => /\d/.test(key)),
   );
-  return Object.values(incoming.phones ?? {}).some(
+  return Object.values(incoming.phoneDetails ?? {}).some(
     (phone) =>
       /\d/.test(phoneKey(phone.number)) && phones.has(phoneKey(phone.number)),
   );
@@ -195,7 +195,7 @@ function nameCandidates(pool: Entity[], incoming: ContactContent) {
     (entity) =>
       entity.original &&
       !entity.content.emails.length &&
-      !Object.keys(entity.content.phones ?? {}).length &&
+      !Object.keys(entity.content.phoneDetails ?? {}).length &&
       nameKey(entity.content.name) === nameKey(incoming.name),
   );
 }

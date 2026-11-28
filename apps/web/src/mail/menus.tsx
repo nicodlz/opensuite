@@ -34,13 +34,10 @@ export function ToolButton({
   );
 }
 
-/** Folders a conversation can move to: system folders other than its own. */
+/** Folders a conversation can move to, other than its current folder. */
 export function moveTargets(folder: Mailbox | undefined, mailboxes: Mailbox[]) {
   return mailboxes.filter(
-    (item) =>
-      item.role !== "custom" &&
-      item.role !== "drafts" &&
-      item.id !== folder?.id,
+    (item) => item.role !== "drafts" && item.id !== folder?.id,
   );
 }
 
@@ -64,19 +61,27 @@ export function MoveMenu({
   folder,
   mailboxes,
   onAction,
+  label = "Déplacer vers",
 }: {
   folder: Mailbox | undefined;
   mailboxes: Mailbox[];
   onAction: (change: MailAction) => void;
+  label?: string;
 }) {
+  const targets = moveTargets(folder, mailboxes);
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <ToolButton icon="move" label="Déplacer vers" title="Déplacer vers…" />
+        <ToolButton
+          icon="move"
+          label={label}
+          title="Déplacer vers…"
+          disabled={targets.length === 0}
+        />
       </DropdownTrigger>
       <DropdownContent>
         <div className="menu-label">Déplacer vers</div>
-        {moveTargets(folder, mailboxes).map((item) => (
+        {targets.map((item) => (
           <DropdownItem
             key={item.id}
             className="menu-item"

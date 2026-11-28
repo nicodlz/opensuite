@@ -1,4 +1,3 @@
-import { addressesClient } from "../addresses/client.ts";
 import type {
   MailAction,
   MailSearch,
@@ -13,15 +12,17 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { aliasesClient } from "../aliases/client.ts";
+import type { aliasesClient } from "../aliases/client.ts";
 import { recipientAddresses } from "../aliases/model.ts";
-import { accountId, mailClient, mailKey } from "./client.ts";
+import { accountId, mailKey, useMailClient } from "./client.ts";
+import { useMailSupportingClients } from "./supporting-clients.ts";
 
+type Aliases = Pick<typeof aliasesClient, "list" | "match">;
 // Alias lookups are optional in Mail. Handle failures before they reach the
 // global query error handler, which otherwise redirects on a 401.
-const listSenders = () => aliasesClient.list({}).catch(() => []);
-export const matchRecipients = (addresses: string[]) =>
-  aliasesClient.match({ addresses }).catch(() => []);
+const listSenders = (aliases: Aliases) => aliases.list({}).catch(() => []);
+export const matchRecipients = (aliases: Aliases, addresses: string[]) =>
+  aliases.match({ addresses }).catch(() => []);
 export type AliasMatches = Awaited<ReturnType<typeof matchRecipients>>;
 
 const threadKey = (id: string) => [...mailKey, "thread", id] as const;
@@ -101,6 +102,8 @@ export function useMailData({
   reading: boolean;
 }) {
   const queryClient = useQueryClient();
+  const mailClient = useMailClient();
+  const { aliases, addresses: addressClient } = useMailSupportingClients();
   const identity = useQuery({
     queryKey: [...mailKey, "identity"],
     queryFn: () => mailClient.identity({ accountId }),
@@ -142,7 +145,7 @@ export function useMailData({
   const list = threads.data?.pages.flatMap((page) => page.threads) ?? [];
   const fetchThread = useCallback(
     (threadId: string) => mailClient.thread({ accountId, threadId }),
-    [],
+    [mailClient],
   );
   const detail = useQuery({
     queryKey: threadKey(selected ?? ""),
@@ -152,13 +155,13 @@ export function useMailData({
   });
   const aliasList = useQuery({
     queryKey: ["aliases", "list"],
-    queryFn: listSenders,
+    queryFn: () => listSenders(aliases),
     retry: false,
     staleTime: 30_000,
   });
   const mailboxAddresses = useQuery({
     queryKey: ["addresses"],
-    queryFn: () => addressesClient.list({}),
+    queryFn: () => addressClient.list({}),
     retry: false,
     staleTime: 30_000,
   });
@@ -168,7 +171,7 @@ export function useMailData({
       const addresses = recipientAddresses(message);
       return {
         queryKey: ["aliases", "match", addresses],
-        queryFn: () => matchRecipients(addresses),
+        queryFn: () => matchRecipients(aliases, addresses),
         enabled: addresses.length > 0,
         retry: false,
         staleTime: 30_000,

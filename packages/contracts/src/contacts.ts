@@ -26,6 +26,17 @@ export type {
 } from "./contact-import.ts";
 
 const contactEmail = z.email({ pattern: z.regexes.unicodeEmail }).max(320);
+export const ContactPhoneSchema = z.object({
+  id: IdSchema.optional(),
+  number: z.string(),
+  contexts: z.record(z.string(), z.literal(true)).optional(),
+  features: z.record(z.string(), z.literal(true)).optional(),
+});
+const PhoneSchema = ContactPhoneSchema.extend({
+  number: z.string().min(1).max(1000),
+  contexts: z.record(z.string().min(1).max(100), z.literal(true)).optional(),
+  features: z.record(z.string().min(1).max(100), z.literal(true)).optional(),
+});
 const contexts = z.record(z.string().min(1).max(128), z.boolean());
 const metadata = {
   label: z.string().max(1000).optional(),
@@ -33,7 +44,8 @@ const metadata = {
   pref: z.number().int().min(1).max(100).optional(),
 };
 const text = z.string().max(20_000);
-export const ContactPhoneSchema = z.looseObject({
+/** A native JSContact phone entry, keyed by its stable ID in `phoneDetails`. */
+export const ContactPhoneDetailSchema = z.looseObject({
   number: text.refine(printable, "Invalid phone number"),
   features: contexts.optional(),
   ...metadata,
@@ -80,7 +92,7 @@ export const ContactFieldsSchema = z.object({
       "Invalid contact UID",
     )
     .optional(),
-  phones: fieldMap(ContactPhoneSchema),
+  phoneDetails: fieldMap(ContactPhoneDetailSchema),
   addresses: fieldMap(ContactAddressSchema),
   organizations: fieldMap(
     z.looseObject({
@@ -136,6 +148,7 @@ export const ContactContentSchema = z.object({
   name: z.string().trim().min(1).max(500),
   emails: z.array(contactEmail).max(1000),
   ...ContactFieldsSchema.shape,
+  phones: z.array(PhoneSchema).max(1000).optional(),
 });
 const nativeMap = z
   .record(z.string(), z.record(z.string(), z.unknown()))
@@ -145,11 +158,14 @@ const nativeMap = z
 export const ContactSchema = z.object({
   name: z.string(),
   emails: z.array(z.string()),
+  phones: z.array(ContactPhoneSchema).optional(),
   id: IdSchema,
   addressBookIds: z.array(IdSchema),
   // Existing CardDAV data must not be rejected by input limits or future extensions.
   uid: z.string().optional(),
-  phones: z.record(z.string(), z.looseObject({ number: z.string() })).nullish(),
+  phoneDetails: z
+    .record(z.string(), z.looseObject({ number: z.string() }))
+    .nullish(),
   addresses: z
     .record(
       z.string(),
@@ -179,6 +195,7 @@ const ContactUpdateSchema = z.object({
   name: z.string().max(250_000),
   emails: z.array(contactEmail).max(1000),
   ...ContactFieldsSchema.shape,
+  phones: z.array(PhoneSchema).max(1000).optional(),
 });
 const account = z.object({ accountId: IdSchema });
 const state = z.string().min(1).max(256);
@@ -345,6 +362,12 @@ export type ContactRecord = {
     Record<string, { address: string } & Record<string, unknown>>
   >;
 } & Record<string, unknown>;
+/** The requested phone edits cannot safely be applied to the stored card. */
+export class ContactPhoneUpdateError extends Error {
+  constructor() {
+    super("Invalid or ambiguous phone update");
+  }
+}
 export interface ContactCodec {
   capabilities?: ContactImportCapabilities | undefined;
   prepareImport?(contact: ContactContent): {

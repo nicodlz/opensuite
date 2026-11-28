@@ -213,8 +213,10 @@ describe("menus and search", () => {
     box("w", "custom"),
   ];
   it("offers moves, spam and labels that make sense", () => {
+    // Custom folders are move destinations too (folder handling in production).
     expect(moveTargets(boxes[0], boxes).map((item) => item.id)).toEqual([
       "junk",
+      "w",
     ]);
     expect(junkAction(boxes[0], boxes)?.label).toBe("Signaler comme spam");
     expect(junkAction(boxes[1], boxes)?.change).toEqual({

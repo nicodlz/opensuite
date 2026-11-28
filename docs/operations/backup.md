@@ -1,5 +1,71 @@
 # Backup and recovery on one VPS
 
+The default streaming controller described below reads the full object set at
+each capture and again during verification. For providers that charge for
+downloads, see the optional incremental cache below before enabling the timer.
+
+## Optional incremental object cache
+
+Set `BACKUP_INCREMENTAL_CACHE=1` only after sizing an encrypted
+`BACKUP_SCRATCH` filesystem for a persistent copy of the complete current Mail
+and Drive object set, database dumps, stopped volumes, working space and room
+for changed files. The cache remains on that filesystem between runs; it is
+not a separate backup. Its paths and manifests contain private object names.
+The initial run downloads all objects. Later runs compare provider ETags and
+sizes against the source index sealed inside the last verified snapshot. They
+download changed or missing objects and verify the SHA-256 of cached bytes
+before reusing them. The controller lists the source again after capture and
+fails if it changes or if a page or object is incomplete. A provider error or a
+full cache fails the backup and retains prior snapshots. The cache may require
+room for both versions while a changed object is being downloaded.
+
+The provider must return a stable, content-dependent ETag for every object and
+honour conditional reads, including for multipart uploads. An ETag is used as a
+change token, not assumed to be a cryptographic checksum for multipart uploads.
+Where an ordinary single-part MD5 ETag is available it is also checked on
+download. With no usable MD5, a newly captured or changed object is downloaded
+twice and both SHA-256 values must agree. No independent provider-supplied
+full-file checksum is available for these objects, so a consistent wrong
+response is not detected. Identical ETags for different content or corruption
+at the provider that retains the ETag can escape incremental detection. This is
+a different integrity trade-off from reading every source byte on every run.
+
+The stopped services are captured with hardlinks from the cache in the same
+encrypted filesystem. Restic still reads all local cache bytes and deduplicates
+encrypted repository data. Services remain stopped during cache validation and
+the restic capture, so measure the resulting downtime at the expected data size
+before activation. An initial capture reads the entire new snapshot back. For
+later captures, the job compares manifests with a previous verified
+snapshot still present in the same repository, checks all paths and sizes, and
+reads back changed object bytes plus the local database and configuration.
+The cached baseline is advanced only after verification and promotion. If the
+baseline is unavailable or the repository changes, the next run performs a
+full readback. This reduces routine provider downloads, not the first-run or
+recovery transfer. It also does not detect later corruption of unchanged
+repository packs on every run: schedule periodic `restic check --read-data`
+and isolated restore drills according to a measured transfer budget. These
+checks can themselves download the complete repository.
+
+The repository scrub checks backup data, not whether an unchanged source object
+silently changed while retaining its ETag. This mode does not yet automate an
+independent full source audit; plan and test such an audit and its transfer
+budget separately. Comparing against an older snapshot must allow for
+legitimate object additions, changes and deletions.
+
+The cache and stage must share a filesystem, and the configured filesystem must
+be encrypted independently; the controller cannot verify its encryption. It
+must retain both the data and its unlock capability across reboots. An ephemeral
+encrypted scratch volume loses the cache at restart and forces a full source
+download on the next run. Keep the volume recovery key independently of the
+VPS. The cache helper uses the Drive image and its S3 SDK; set
+`BACKUP_DRIVE_IMAGE` if the deployed image is not `opensuite-drive:local`.
+Interrupted runs are rechecked on the next run. Provider versions, quota,
+delete permissions, failure of the underlying object store and independent
+recovery copies remain separate concerns. Test the exact S3-compatible provider
+and measure actual billed downloads before enabling this mode in production.
+
+## Default streaming controller
+
 The daily timer starts a **downtime** backup at 01:00 UTC. The controller stops
 running Caddy, API, Drive, ingest, observe, Stalwart and Vault, then captures
 PostgreSQL custom dumps and globals, the complete stopped Stalwart RocksDB

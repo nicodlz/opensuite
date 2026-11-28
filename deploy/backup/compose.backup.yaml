@@ -41,6 +41,24 @@ services:
       RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true"
     volumes:
       - ${BACKUP_STAGE:?set BACKUP_STAGE}:/stage
+      - ${BACKUP_SCRATCH:-/tmp}:/scratch
+      - ./deploy/backup/cache.sh:/usr/local/bin/backup-cache:ro
+
+  # Uses the S3 SDK already present in the Drive image; source credentials are
+  # separate from repository credentials and the cache lives on encrypted disk.
+  backup-cache:
+    image: ${BACKUP_DRIVE_IMAGE:-opensuite-drive:local}
+    user: "0:0"
+    entrypoint: ["node", "/app/apps/drive/src/backup-cache.mjs"]
+    environment:
+      OBJECT_ENDPOINT: ${OBJECT_ENDPOINT:-http://invalid}
+      OBJECT_REGION: ${OBJECT_REGION:-us-east-1}
+      OBJECT_ACCESS_KEY_ID: ${OBJECT_ACCESS_KEY_ID:-unused}
+      OBJECT_SECRET_ACCESS_KEY: ${OBJECT_SECRET_ACCESS_KEY:-unused}
+    volumes:
+      - ${BACKUP_STAGE:?set BACKUP_STAGE}:/stage
+      - ${BACKUP_SCRATCH:-/tmp}:/scratch
+      - ./deploy/backup/cache.mjs:/app/apps/drive/src/backup-cache.mjs:ro
 
   backup-volumes:
     image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a

@@ -43,6 +43,9 @@ export function registerDispatch(
       (await dependencies.identity?.actor?.(headers)) ??
       null;
     const { matched } = await handler.handle(request, reply, {
+      ...(request.url.startsWith("/bound/")
+        ? { prefix: "/bound" as const }
+        : {}),
       context: createApiContext(
         request,
         actor,
@@ -63,6 +66,11 @@ export function registerDispatch(
     return reply;
   };
   app.post("/mail/attachments/upload", { bodyLimit: 70_000_000 }, handleApi);
+  app.post(
+    "/bound/mail/attachments/upload",
+    { bodyLimit: 70_000_000 },
+    handleApi,
+  );
   registerMailImportUpload(
     app,
     handleApi,
@@ -90,6 +98,10 @@ function createApiContext(
 ): ApiContext {
   return {
     actor,
+    boundSession:
+      request.url.startsWith("/bound/") && actor !== null
+        ? (dependencies.identity?.sessionBinding?.(actor) ?? null)
+        : null,
     entitlements: dependencies.entitlements,
     storageMeter: dependencies.storageMeter,
     billing: dependencies.billing,

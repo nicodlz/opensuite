@@ -13,7 +13,8 @@ export { object, pathKey, richContactFields } from "./contact-patch.ts";
 export function contactFields(card: ContactRecord): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   for (const key of richContactFields)
-    if (card[key] !== undefined && card[key] !== null) fields[key] = card[key];
+    if (card[key] !== undefined && card[key] !== null)
+      fields[key === "phones" ? "phoneDetails" : key] = card[key];
   if (Object.keys(card.name ?? {}).some((key) => key !== "full"))
     fields["nameDetails"] = card.name;
   if (hasNativeEmailDetails(card)) fields["emailDetails"] = card.emails;
@@ -380,7 +381,7 @@ export function parseContactCard(source: string): {
       )
         ? { emailDetails }
         : {}),
-      ...(Object.keys(phones).length ? { phones } : {}),
+      ...(Object.keys(phones).length ? { phoneDetails: phones } : {}),
       ...(Object.keys(addresses).length ? { addresses } : {}),
       ...(properties.length || Object.keys(converted).length
         ? { vCard: { properties, convertedProperties: converted } }

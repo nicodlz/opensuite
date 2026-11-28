@@ -233,7 +233,12 @@ export function copyImportParameters(
   to: string,
   existing = false,
 ) {
-  const nativeField = field === "emailDetails" ? "emails" : field;
+  const nativeField =
+    field === "emailDetails"
+      ? "emails"
+      : field === "phoneDetails"
+        ? "phones"
+        : field;
   const prefix = `/${nativeField}/${escapePath(from)}`;
   for (const [path, source] of Object.entries(
     incoming.vCard?.convertedProperties ?? {},

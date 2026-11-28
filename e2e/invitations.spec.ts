@@ -333,6 +333,15 @@ test("unreadable invitations, uncertain results and conflicts stay explicit", as
     "aria-pressed",
     "false",
   );
+  // A protected-route round trip must keep the uncertain operation and its ID.
+  const products = page.getByRole("navigation", { name: "Products" });
+  await products.getByRole("link", { name: "Calendar" }).click();
+  await expect(page).toHaveURL(/\/calendar/);
+  await products.getByRole("link", { name: "Mail", exact: true }).click();
+  await openThread(page, "Invitation: Product sync");
+  await expect(
+    card.getByRole("button", { name: "Check status" }),
+  ).toBeVisible();
   await page.evaluate(() =>
     sessionStorage.removeItem("invitation-fixture-outcome"),
   );

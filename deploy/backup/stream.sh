@@ -36,6 +36,10 @@ case "$1" in
     mountpoint -q /stage/data/objects/drive
     /stage/restic backup --force --json --tag opensuite-pending --tag "$4" /stage/data > /stage/snapshot-result.json
     ;;
+  capture-cached)
+    # The stage contains hardlinks to the verified encrypted local cache.
+    /stage/restic backup --force --json --tag opensuite-pending --tag "$2" /stage/data > /stage/snapshot-result.json
+    ;;
   verify)
     mount_snapshot
     short=$(printf '%s' "$2" | cut -c1-8)
@@ -46,6 +50,25 @@ case "$1" in
       rclone checksum SHA256 /stage/data/config/objects-mail.sha256 "$saved/objects/mail" --download --checkers 1 >&2
     fi
     rclone checksum SHA256 /stage/data/config/objects-drive.sha256 "$saved/objects/drive" --download --checkers 1 >&2
+    ;;
+  verify-cached)
+    mount_snapshot
+    short=$(printf '%s' "$2" | cut -c1-8)
+    saved="/tmp/repository/ids/$short/stage/data"
+    rclone check /stage/data "$saved" --download --links --exclude 'objects/**' --checkers 1 >&2
+    for kind in mail drive; do
+      manifest="/stage/data/config/objects-$kind.sha256"
+      [ -f "$manifest" ] || continue
+      rclone check "/stage/data/objects/$kind" "$saved/objects/$kind" --size-only --checkers 1 >&2
+      LC_ALL=C sort "$manifest" > "/stage/current-$kind.sorted"
+      LC_ALL=C sort "/stage/previous-$kind.sha256" > "/stage/previous-$kind.sorted"
+      LC_ALL=C comm -23 "/stage/current-$kind.sorted" "/stage/previous-$kind.sorted" > "/stage/changed-$kind.sha256"
+      if [ -s "/stage/changed-$kind.sha256" ]; then
+        # The checksum list contains only new or changed objects; the full
+        # path/size comparison above already checks for unexpected files.
+        rclone checksum SHA256 "/stage/changed-$kind.sha256" "$saved/objects/$kind" --download --one-way --checkers 1 >&2
+      fi
+    done
     ;;
   preflight|restore)
     action=$1; snapshot=$2; kind=$3; remote=$4; force=${5:-0}

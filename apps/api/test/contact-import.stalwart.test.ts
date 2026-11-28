@@ -135,7 +135,7 @@ const preview = (text: string, targets?: Record<string, string>) =>
     previewSchema,
   );
 const phones = (contact: z.infer<typeof ContactSchema>) =>
-  Object.values(contact.phones ?? {});
+  Object.values(contact.phoneDetails ?? {});
 function vcard(email: string, properties: string[], name = "Nom source") {
   return [
     "BEGIN:VCARD",
@@ -662,7 +662,7 @@ describe("contact phone preservation over real HTTP and pinned Stalwart", () => 
     const legacy = await create({
       name: "Contact corrigé",
       emails: [email],
-      phones: {
+      phoneDetails: {
         user: {
           number: "+33633445566",
           label: "Choix utilisateur",
@@ -860,7 +860,7 @@ describe("contact phone preservation over real HTTP and pinned Stalwart", () => 
     const legacy = await create({
       name: "Nom utilisateur",
       emails: [email],
-      phones: {
+      phoneDetails: {
         user: {
           number: "+33622110099",
           features: { mobile: true },
@@ -872,7 +872,7 @@ describe("contact phone preservation over real HTTP and pinned Stalwart", () => 
     expect(await importCard(text)).toMatchObject({ updated: 1, failed: [] });
     const first = await list();
     const contact = first.contacts.find((item) => item.id === legacy.id);
-    expect(contact?.phones?.["user"]).toMatchObject({
+    expect(contact?.phoneDetails?.["user"]).toMatchObject({
       number: "+33622110099",
       label: "Mon libellé",
     });

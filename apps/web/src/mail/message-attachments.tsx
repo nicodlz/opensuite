@@ -1,27 +1,36 @@
 import * as React from "react";
 import type { Message } from "@opensuite/contracts";
-import { useEffect, useState } from "react";
-import { expireSession } from "../auth/components.tsx";
+import { useEffect, useMemo, useState } from "react";
+import { useBoundSessionExpiry } from "../auth/session-boundary.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
 import { Icon } from "../ui/icons.tsx";
-import { accountId, mailClient } from "./client.ts";
+import { accountId, useAttachmentFetch, useMailClient } from "./client.ts";
 
 type Part = Message["attachments"][number];
+type FetchBlob = (blobId: string, type: string) => Promise<Blob | null>;
 
-/** Same-origin blob of an attachment, or null when it cannot be fetched. */
-async function fetchBlob(blobId: string, type: string) {
-  try {
-    const { url } = await mailClient.download({ accountId, blobId });
-    const response = await fetch(url);
-    if (response.status === 401) expireSession();
-    if (!response.ok) return null;
-    return new Blob([await response.blob()], { type });
-  } catch {
-    return null;
-  }
+/** Same-origin blob of an attachment through the session-bound download. */
+function useFetchBlob(): FetchBlob {
+  const mailClient = useMailClient();
+  const fetchAttachment = useAttachmentFetch();
+  const expire = useBoundSessionExpiry();
+  return useMemo(
+    () => async (blobId: string, type: string) => {
+      try {
+        const { url } = await mailClient.download({ accountId, blobId });
+        const response = await fetchAttachment(url);
+        if (response.status === 401) expire();
+        if (!response.ok) return null;
+        return new Blob([await response.blob()], { type });
+      } catch {
+        return null;
+      }
+    },
+    [mailClient, fetchAttachment, expire],
+  );
 }
 
-async function download(part: Part) {
+async function download(fetchBlob: FetchBlob, part: Part) {
   const blob = await fetchBlob(part.blobId, "application/octet-stream");
   if (!blob) return false;
   const objectUrl = URL.createObjectURL(blob);
@@ -51,7 +60,15 @@ function extension(name: string) {
 }
 
 /** An image or PDF shown in a dialog, from a blob that lives while open. */
-function Preview({ part, onClose }: { part: Part; onClose: () => void }) {
+function Preview({
+  part,
+  fetchBlob,
+  onClose,
+}: {
+  part: Part;
+  fetchBlob: FetchBlob;
+  onClose: () => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -70,7 +87,7 @@ function Preview({ part, onClose }: { part: Part; onClose: () => void }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [part.blobId, part.type]);
+  }, [part.blobId, part.type, fetchBlob]);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent title={part.name} description={formatSize(part.size)}>
@@ -89,7 +106,7 @@ function Preview({ part, onClose }: { part: Part; onClose: () => void }) {
             type="button"
             className="om-pill"
             onClick={() => {
-              void download(part);
+              void download(fetchBlob, part);
             }}
           >
             <Icon name="download" size={16} /> Télécharger
@@ -102,9 +119,12 @@ function Preview({ part, onClose }: { part: Part; onClose: () => void }) {
 
 /** Attachment chips: tap to preview images and PDFs, or to download. */
 export function AttachmentChips({ parts }: { parts: Part[] }) {
+  const fetchBlob = useFetchBlob();
   const [error, setError] = useState(false);
   const [preview, setPreview] = useState<Part | null>(null);
-  const files = parts.filter((part) => !part.cid || !part.type.startsWith("image/"));
+  const files = parts.filter(
+    (part) => !part.cid || !part.type.startsWith("image/"),
+  );
   if (files.length === 0) return null;
   return (
     <>
@@ -126,7 +146,7 @@ export function AttachmentChips({ parts }: { parts: Part[] }) {
               }
               onClick={() => {
                 if (previewable(part.type)) setPreview(part);
-                else void download(part).then((ok) => setError(!ok));
+                else void download(fetchBlob, part).then((ok) => setError(!ok));
               }}
             >
               <span className="om-attachment-kind" aria-hidden="true">
@@ -143,7 +163,7 @@ export function AttachmentChips({ parts }: { parts: Part[] }) {
               aria-label={`Télécharger ${part.name}`}
               title="Télécharger"
               onClick={() => {
-                void download(part).then((ok) => setError(!ok));
+                void download(fetchBlob, part).then((ok) => setError(!ok));
               }}
             >
               <Icon name="download" size={18} />
@@ -151,7 +171,13 @@ export function AttachmentChips({ parts }: { parts: Part[] }) {
           </li>
         ))}
       </ul>
-      {preview && <Preview part={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <Preview
+          part={preview}
+          fetchBlob={fetchBlob}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </>
   );
 }

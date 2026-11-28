@@ -23,10 +23,11 @@ function errorMessage(status: number, format: "eml" | "mbox" | "ics") {
 export async function downloadPortable(
   format: "eml" | "mbox" | "ics",
   ids: string[],
+  client: typeof portableClient = portableClient,
 ) {
   let result;
   try {
-    result = await portableClient.export(
+    result = await client.export(
       format === "ics" ? { format, accountId } : { format, accountId, ids },
     );
   } catch (error) {

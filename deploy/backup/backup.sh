@@ -121,6 +121,39 @@ used=$(printf '%s\n' "$stats" | sed -n 's/.*"total_size":[[:space:]]*\([0-9][0-9
 [ -n "$used" ] && [ "${#used}" -le 15 ] || { echo 'backup: could not measure repository usage' >&2; exit 1; }
 mail_bytes=$(objects size mail)
 drive_bytes=$(objects size drive)
+case "${BACKUP_INCREMENTAL_CACHE:-0}" in 0|1) ;; *) echo 'backup: invalid incremental cache setting' >&2; exit 1;; esac
+if [ "${BACKUP_INCREMENTAL_CACHE:-0}" = 1 ]; then
+  # The encrypted cache and scratch share one filesystem, allowing hardlinks.
+  # Count existing cache bytes as reusable space, but keep the ordinary reserve.
+  cache_bytes=$(compose run --rm --no-deps -T backup-objects 'exec sh /usr/local/bin/backup-cache size')
+  case "$cache_bytes" in ''|*[!0-9]*) echo 'backup: cannot measure object cache' >&2; exit 1;; esac
+  if [ "$((available + cache_bytes))" -lt "$((mail_bytes + drive_bytes + needed))" ]; then
+    echo 'backup: encrypted scratch cannot hold the object cache and reserve' >&2
+    log scratch_too_small
+    exit 1
+  fi
+  compose run --rm --no-deps -T backup-objects 'exec sh /usr/local/bin/backup-cache baseline' >&2
+  if [ -f "$BACKUP_STAGE/baseline-id" ]; then
+    baseline_id=$(read_secret "$BACKUP_STAGE/baseline-id")
+    case "$baseline_id" in *[!0-9a-f]*|'') echo 'backup: invalid cache baseline' >&2; exit 1;; esac
+    [ "${#baseline_id}" = 64 ] || { echo 'backup: invalid cache baseline' >&2; exit 1; }
+    verified_snapshots=$(compose run --rm --no-deps -T backup-restic 'exec restic snapshots --json --tag opensuite-verified --path /stage/data')
+    if ! printf '%s\n' "$verified_snapshots" | grep -Fq "$baseline_id"; then
+      # A new repository or forgotten baseline needs a complete readback.
+      rm -f "$BACKUP_STAGE/baseline-id"
+    else
+      # Trust only the source identities and hashes sealed inside the verified
+      # snapshot, never an unauthenticated index on the local cache disk.
+      for kind in mail drive; do
+        if [ "$kind" = mail ] && [ "${MAIL_BLOB_STORE:-local}" != s3 ]; then continue; fi
+        if ! compose run --rm --no-deps -T backup-restic 'exec restic dump "$1" "$2"' sh "$baseline_id" "/stage/data/config/objects-$kind.index.json" > "$BACKUP_STAGE/previous-$kind.index.json"; then
+          rm -f "$BACKUP_STAGE/baseline-id" "$BACKUP_STAGE/previous-mail.index.json" "$BACKUP_STAGE/previous-drive.index.json"
+          break
+        fi
+      done
+    fi
+  fi
+fi
 # Full source bytes are a conservative upper estimate of the next increment;
 # the actual deduplicated increment is known only after backup.
 projected=$((used + mail_bytes + drive_bytes + needed))
@@ -203,21 +236,35 @@ if [ "$vault_enabled" = 1 ]; then
 fi
 # Hash the fenced sources, then read them through bounded read-only mounts into
 # the same restic snapshot as the local state. Restic deduplicates data chunks.
-objects manifest mail
-objects manifest drive
-compose run --rm --no-deps -T backup-stream capture "$stream_mail" "$stream_drive" "$run_tag" >&2
+if [ "${BACKUP_INCREMENTAL_CACHE:-0}" = 1 ]; then
+  objects cache mail
+  objects cache drive
+  compose run --rm --no-deps -T backup-stream capture-cached "$run_tag" >&2
+else
+  objects manifest mail
+  objects manifest drive
+  compose run --rm --no-deps -T backup-stream capture "$stream_mail" "$stream_drive" "$run_tag" >&2
+fi
 snapshot=$(sed -n 's/.*"snapshot_id":"\([a-f0-9][a-f0-9]*\)".*/\1/p' "$BACKUP_STAGE/snapshot-result.json")
 [ "${#snapshot}" = 64 ] || { echo 'backup: missing completed snapshot ID' >&2; exit 1; }
 # Unmount and restart before the full readback; no retention follows a mismatch.
 if [ -n "$running" ]; then compose start $running >&2; running=''; fi
 log captured
-compose run --rm --no-deps -T backup-stream verify "$snapshot" >&2
-# Promotion creates a verified snapshot only after every byte was read back.
+if [ "${BACKUP_INCREMENTAL_CACHE:-0}" = 1 ]; then
+  compose run --rm --no-deps -T backup-stream verify-cached "$snapshot" >&2
+else
+  compose run --rm --no-deps -T backup-stream verify "$snapshot" >&2
+fi
+# Promotion requires full readback on the initial run and changed-object
+# readback on subsequent incremental runs.
 compose run --rm --no-deps -T backup-restic 'exec restic tag --remove opensuite-pending --add opensuite-verified "$1"' sh "$snapshot" >&2
 verified_info=$(compose run --rm --no-deps -T backup-restic 'exec restic snapshots --json --tag "$1,opensuite-verified"' sh "$run_tag")
 verified_id=$(printf '%s\n' "$verified_info" | sed -n 's/.*"id":"\([a-f0-9][a-f0-9]*\)".*/\1/p')
 [ "${#verified_id}" = 64 ] || { echo 'backup: cannot identify verified snapshot' >&2; exit 1; }
 printf '{"component":"backup","event":"snapshot_verified","snapshot":"%s","capture":"%s"}\n' "$verified_id" "$capture_started"
+if [ "${BACKUP_INCREMENTAL_CACHE:-0}" = 1 ]; then
+  compose run --rm --no-deps -T backup-objects 'exec sh /usr/local/bin/backup-cache promote "$1"' sh "$verified_id" >&2
+fi
 # Byte verification cannot prove application-level recovery. Keep every
 # snapshot until an operator attests an independent isolated restore; protect
 # that recovery point and every newer snapshot until a newer proof is recorded.

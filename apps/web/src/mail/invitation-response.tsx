@@ -4,13 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   accountId as calendarAccountId,
-  calendarClient,
+  useBoundCalendarsClient,
 } from "../calendar/client.ts";
 import { calendarsKey, eventsKey } from "../calendar/events.ts";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
 import { useToast } from "../ui/toast.tsx";
-import { accountId, invitationsClient, mailKey } from "./client.ts";
+import { accountId, useMailInvitationsClient, mailKey } from "./client.ts";
 import {
   checkableOperation,
   failureCode,
@@ -50,6 +50,7 @@ function useResponder(
   kind: InvitationKind,
 ) {
   const queryClient = useQueryClient();
+  const invitationsClient = useMailInvitationsClient();
   const { notify } = useToast();
   const { data: outcome = idle } = useQuery({
     queryKey: outcomeKey(messageId),
@@ -125,6 +126,7 @@ function useReturnFocus(open: boolean) {
 }
 
 function useCalendarChoice(uid: string) {
+  const calendarClient = useBoundCalendarsClient();
   const queryClient = useQueryClient();
   const calendars = useQuery({
     queryKey: calendarsKey,

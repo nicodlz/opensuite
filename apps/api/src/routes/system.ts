@@ -16,6 +16,9 @@ export const systemRouter = system.router({
     ...(context.productOrigins["calendar"]
       ? { calendar: context.productOrigins["calendar"] }
       : {}),
+    ...(context.productOrigins["music"]
+      ? { music: context.productOrigins["music"] }
+      : {}),
   })),
   health: system.health.handler(({ context }) => ({
     status: "ok" as const,

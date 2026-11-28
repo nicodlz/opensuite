@@ -16,14 +16,14 @@ describe("contact merge", () => {
     const b = contact("b", {
       name: "Ana Martin",
       emails: ["ANA@example.test", "ana.m@example.test"],
-      phones: { p1: { number: "+33 6 39 98 00 00" } },
+      phoneDetails: { p1: { number: "+33 6 39 98 00 00" } },
       addresses: { a1: { full: "1 rue de la Paix, Paris" } },
       notes: { n1: { note: "Rencontrée à Lyon" } },
     });
     const merged = mergedContent([a, b]);
     expect(merged.name).toBe("Ana Martin");
     expect(merged.emails).toEqual(["ana@example.test", "ana.m@example.test"]);
-    expect(Object.values(merged.phones ?? {})).toEqual([
+    expect(Object.values(merged.phoneDetails ?? {})).toEqual([
       { number: "+33 6 39 98 00 00" },
     ]);
     expect(Object.values(merged.addresses ?? {})).toEqual([
@@ -35,9 +35,15 @@ describe("contact merge", () => {
   });
 
   it("never lets another contact's detail overwrite the kept one", () => {
-    const a = contact("a", { name: "A", phones: { p1: { number: "1" } } });
-    const b = contact("b", { name: "B", phones: { p1: { number: "2" } } });
-    expect(Object.values(mergedContent([a, b]).phones ?? {})).toEqual([
+    const a = contact("a", {
+      name: "A",
+      phoneDetails: { p1: { number: "1" } },
+    });
+    const b = contact("b", {
+      name: "B",
+      phoneDetails: { p1: { number: "2" } },
+    });
+    expect(Object.values(mergedContent([a, b]).phoneDetails ?? {})).toEqual([
       { number: "1" },
       { number: "2" },
     ]);

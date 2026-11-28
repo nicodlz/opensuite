@@ -26,22 +26,34 @@ export function ContactDetail({
   const name = displayName(contact);
   const [email] = contact.emails;
   // Phone numbers come from the contract's JSContact map (read-only here).
-  const phones = Object.entries(contact.phones ?? {}).map(([id, phone]) => ({
-    id,
-    number: phone.number,
-    label: typeof phone["label"] === "string" ? phone["label"] : undefined,
-  }));
-  const labels = books.filter((book) => contact.addressBookIds.includes(book.id));
+  const phones = Object.entries(contact.phoneDetails ?? {}).map(
+    ([id, phone]) => ({
+      id,
+      number: phone.number,
+      label: typeof phone["label"] === "string" ? phone["label"] : undefined,
+    }),
+  );
+  const labels = books.filter((book) =>
+    contact.addressBookIds.includes(book.id),
+  );
   function copy(value: string) {
     void navigator.clipboard.writeText(value).then(
       () => notify({ message: "Adresse copiée." }),
-      () => notify({ message: "Copie impossible. Sélectionnez l’adresse pour la copier." }),
+      () =>
+        notify({
+          message: "Copie impossible. Sélectionnez l’adresse pour la copier.",
+        }),
     );
   }
   return (
     <article className="contact-detail" aria-labelledby="contact-detail-name">
       <header className="contact-detail-bar">
-        <button type="button" className="mono-icon-button" aria-label="Retour à la liste" onClick={onBack}>
+        <button
+          type="button"
+          className="mono-icon-button"
+          aria-label="Retour à la liste"
+          onClick={onBack}
+        >
           <Glyph name="back" />
         </button>
         <span className="contact-detail-spacer" />
@@ -93,7 +105,12 @@ export function ContactDetail({
       <section className="contact-card">
         <h2>Coordonnées</h2>
         {contact.emails.length === 0 ? (
-          <p className="contact-muted">Aucune adresse e-mail. <button type="button" className="contact-link" onClick={onEdit}>Ajouter une adresse</button></p>
+          <p className="contact-muted">
+            Aucune adresse e-mail.{" "}
+            <button type="button" className="contact-link" onClick={onEdit}>
+              Ajouter une adresse
+            </button>
+          </p>
         ) : (
           <ul className="contact-emails">
             {contact.emails.map((address) => (
@@ -102,7 +119,13 @@ export function ContactDetail({
                 <a href={`mailto:${address}`} className="selectable">
                   {address}
                 </a>
-                <button type="button" className="mono-icon-button" aria-label={`Copier ${address}`} title="Copier" onClick={() => copy(address)}>
+                <button
+                  type="button"
+                  className="mono-icon-button"
+                  aria-label={`Copier ${address}`}
+                  title="Copier"
+                  onClick={() => copy(address)}
+                >
                   <Glyph name="copy" size={18} />
                 </button>
               </li>
@@ -114,11 +137,22 @@ export function ContactDetail({
             {phones.map(({ id, number, label }) => (
               <li key={id}>
                 <Glyph name="person" />
-                <a href={`tel:${number.replaceAll(/[^\d+]/g, "")}`} className="selectable">
+                <a
+                  href={`tel:${number.replaceAll(/[^\d+]/g, "")}`}
+                  className="selectable"
+                >
                   {number}
-                  {label ? <span className="contact-muted"> · {label}</span> : null}
+                  {label ? (
+                    <span className="contact-muted"> · {label}</span>
+                  ) : null}
                 </a>
-                <button type="button" className="mono-icon-button" aria-label={`Copier ${number}`} title="Copier" onClick={() => copy(number)}>
+                <button
+                  type="button"
+                  className="mono-icon-button"
+                  aria-label={`Copier ${number}`}
+                  title="Copier"
+                  onClick={() => copy(number)}
+                >
                   <Glyph name="copy" size={18} />
                 </button>
               </li>

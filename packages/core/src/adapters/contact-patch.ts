@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import { rekeyContactEmailMetadata } from "./contact-import-fields.ts";
 
+/** Native card fields; the content key for `phones` is `phoneDetails`. */
 export const richContactFields = [
   "phones",
   "addresses",
@@ -21,6 +22,14 @@ export const richContactFields = [
 ] as const;
 export const object = (value: unknown): Record<string, unknown> =>
   z.record(z.string(), z.unknown()).catch({}).parse(value);
+/** Native phones from `phoneDetails`, or from the simple list sent by older clients. */
+export function nativePhones(contact: ContactContent): unknown {
+  if (contact.phoneDetails !== undefined) return contact.phoneDetails;
+  if (contact.phones === undefined) return undefined;
+  return Object.fromEntries(
+    contact.phones.map(({ id: _id, ...phone }, i) => [`p${String(i)}`, phone]),
+  );
+}
 export const pathKey = (key: string) =>
   key.replaceAll("~", "~0").replaceAll("/", "~1");
 export const records = (value: unknown) =>
@@ -74,7 +83,12 @@ function editedLabelGroups(contact: ContactContent, metadata: unknown) {
     ).split("/");
     if (!field || !encodedId) continue;
     if (field !== "emails" && !Object.hasOwn(fieldProperties, field)) continue;
-    const key = field === "emails" ? "emailDetails" : field;
+    const key =
+      field === "emails"
+        ? "emailDetails"
+        : field === "phones"
+          ? "phoneDetails"
+          : field;
     const desired = object(contact)[key];
     if (desired === undefined) continue;
     const id = encodedId.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -108,7 +122,11 @@ export function canonicalRawProperties(
   const supplied = object(contact);
   const canonical = new Set(
     Object.entries(fieldProperties)
-      .filter(([key]) => supplied[key] !== undefined)
+      .filter(([key]) =>
+        key === "phones"
+          ? nativePhones(contact) !== undefined
+          : supplied[key] !== undefined,
+      )
       .flatMap(([, tags]) => tags),
   );
   canonical.add("fn").add("email");
@@ -353,7 +371,9 @@ export function contactFieldsPatch(
                 object(card["vCard"])["convertedProperties"],
             ),
           }
-        : contact[key],
+        : key === "phones"
+          ? contact.phoneDetails
+          : contact[key],
       patch,
     );
   labelPropertiesPatch(card, contact, patch);

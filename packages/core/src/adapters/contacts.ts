@@ -1,4 +1,5 @@
 import {
+  ContactContentSchema,
   contactEmailKey,
   contactHasNativeLayout,
   type ContactContent,
@@ -18,6 +19,7 @@ const invalidCard = (): ParsedCard => ({
 import { writeContactCard, importedNativeFields } from "./contact-vcard.ts";
 import { contactFields, object, parseContactCard } from "./contact-fields.ts";
 import { contactEmails, updateContactPatch } from "./contact-patch.ts";
+import { patchPhoneList, wirePhones } from "./contacts-phones.ts";
 import { prepareContactImport } from "./contact-import-fields.ts";
 const parseCard = parseContactCard;
 
@@ -87,11 +89,21 @@ const lossWarnings = (card: ContactRecord) => {
   return extras.length ? [`${card.id}: ${extras.join(", ")} not retained`] : [];
 };
 
-const content = (card: ContactRecord): ContactContent => ({
-  ...contactFields(card),
-  name: card.name?.full ?? "",
-  emails: Object.values(card.emails ?? {}).map((email) => email.address),
-});
+const content = (card: ContactRecord): ContactContent => {
+  const phones = wirePhones(card["phones"]);
+  return {
+    ...contactFields(card),
+    name: card.name?.full ?? "",
+    emails: Object.values(card.emails ?? {}).map((email) => email.address),
+    ...(phones?.length ? { phones } : {}),
+  };
+};
+/** Older clients edit the `phones` list; `phoneDetails` takes precedence when sent. */
+const patch = (card: ContactRecord, contact: ContactContent) => {
+  const result = updateContactPatch(card, contact);
+  if (contact.phoneDetails === undefined) patchPhoneList(card, contact, result);
+  return result;
+};
 const project = (card: ContactRecord) => ({
   ...content(card),
   id: card.id,
@@ -101,7 +113,6 @@ const project = (card: ContactRecord) => ({
 });
 
 const projectedMaps = [
-  "phones",
   "addresses",
   "organizations",
   "titles",
@@ -110,6 +121,7 @@ const projectedMaps = [
   "nicknames",
   "anniversaries",
   "emailDetails",
+  "phoneDetails",
 ] as const;
 const defaultConversionNames: Record<string, string[]> = {
   phones: ["tel"],
@@ -156,9 +168,13 @@ function projectConversion(contact: Contact, pointer: string, value: unknown) {
   const [field = "", encodedId = ""] = pointer.replace(/^\//, "").split("/");
   if (!Object.hasOwn(defaultConversionNames, field)) return undefined;
   const id = encodedId.replaceAll("~1", "/").replaceAll("~0", "~");
-  const entry = object(
-    object(object(contact)[field === "emails" ? "emailDetails" : field])[id],
-  );
+  const contentField =
+    field === "emails"
+      ? "emailDetails"
+      : field === "phones"
+        ? "phoneDetails"
+        : field;
+  const entry = object(object(object(contact)[contentField])[id]);
   const parameters = { ...object(metadata["parameters"]) };
   if (Object.hasOwn(parameters, "type")) {
     if (!representedType(field, entry, parameters["type"])) return undefined;
@@ -294,17 +310,22 @@ const preview = (parsed: ParsedCard[], stored: ContactRecord[]) => {
     const keys = entry.contact?.emails.map(contactEmailKey) ?? [];
     const duplicate =
       keys.some((key) => existing.has(key)) ||
-      Object.values(entry.contact?.phones ?? {}).some((phone) => {
+      Object.values(entry.contact?.phoneDetails ?? {}).some((phone) => {
         const key = phoneKey(entry.contact?.name ?? "", phone.number);
         return existingPhones.has(key);
       });
     for (const key of keys) existing.add(key);
-    for (const phone of Object.values(entry.contact?.phones ?? {})) {
+    for (const phone of Object.values(entry.contact?.phoneDetails ?? {})) {
       const key = phoneKey(entry.contact?.name ?? "", phone.number);
       if (key) existingPhones.add(key);
     }
+    const phones = wirePhones(entry.contact?.phoneDetails);
+    // The simple list is only added when it is valid import content.
+    const listed = phones?.length
+      ? ContactContentSchema.safeParse({ ...entry.contact, phones })
+      : undefined;
     return {
-      contact: entry.contact,
+      contact: listed?.success ? listed.data : entry.contact,
       warnings: entry.warnings,
       index,
       duplicate,
@@ -329,7 +350,7 @@ export const contactVcardCodec = {
   },
   serialize: serializeCards,
   create: cardFor,
-  patch: updateContactPatch,
+  patch,
   warnings: lossWarnings,
   preview,
 } satisfies ContactCodec;

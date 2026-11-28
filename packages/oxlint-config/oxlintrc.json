@@ -73,6 +73,19 @@
       }
     },
     {
+      "files": ["**/deploy/backup/cache.mjs"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unnecessary-condition": "off",
+        "no-await-in-loop": "off",
+        "no-console": "off"
+      }
+    },
+    {
       "files": [
         "**/packages/db/src/index.ts",
         "**/apps/ingest/src/main.ts",

@@ -1,5 +1,6 @@
 import { requestHeaders } from "../auth/request-headers.ts";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Actor } from "@opensuite/core/services/accounts";
 import type { ServerDependencies } from "./server-dependencies.ts";
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
@@ -8,11 +9,13 @@ type DownloadToken = {
   accountId: string;
   blobId: string;
   expires: number;
+  binding: string | null;
 };
 
 export function registerDownloads(
   app: FastifyInstance,
   dependencies: ServerDependencies,
+  actors: WeakMap<FastifyRequest, Actor | null>,
 ) {
   const tokens = new Map<string, DownloadToken>();
   const sweepTokens = () => {
@@ -27,7 +30,12 @@ export function registerDownloads(
     done();
   });
   const downloads = {
-    issue(userId: string, accountId: string, blobId: string) {
+    issue(
+      userId: string,
+      accountId: string,
+      blobId: string,
+      binding: string | null = null,
+    ) {
       const now = Date.now();
       sweepTokens();
       if (tokens.size >= 5000) {
@@ -42,39 +50,74 @@ export function registerDownloads(
         });
       const token = randomBytes(32).toString("base64url");
       const expires = now + 60_000;
-      tokens.set(token, { userId, accountId, blobId, expires });
+      tokens.set(token, { userId, accountId, blobId, expires, binding });
       return {
-        url: new URL(`/api/mail/attachments/file/${token}`, origin).toString(),
+        url: new URL(
+          `/api${binding === null ? "" : "/bound"}/mail/attachments/file/${token}`,
+          origin,
+        ).toString(),
         expiresAt: new Date(expires).toISOString(),
       };
     },
   };
-  registerDownloadRoute(app, dependencies, tokens);
+  registerDownloadRoute(app, dependencies, tokens, actors);
   return downloads;
+}
+
+function tokenMatchesSession(
+  bound: boolean,
+  token: DownloadToken,
+  actor: Actor,
+  dependencies: ServerDependencies,
+) {
+  return (
+    bound === (token.binding !== null) &&
+    (!bound || dependencies.identity?.sessionBinding?.(actor) === token.binding)
+  );
+}
+
+async function consumeToken(
+  request: FastifyRequest<{ Params: { token: string } }>,
+  dependencies: ServerDependencies,
+  tokens: Map<string, DownloadToken>,
+  actors: WeakMap<FastifyRequest, Actor | null>,
+): Promise<
+  { status: 401 | 403 | 404 } | { token: DownloadToken; actor: Actor }
+> {
+  const token = tokens.get(request.params.token);
+  if (token === undefined) return { status: 404 };
+  if (token.expires <= Date.now()) {
+    tokens.delete(request.params.token);
+    return { status: 404 };
+  }
+  const bound = request.url.startsWith("/bound/");
+  const actor = bound
+    ? actors.get(request)
+    : await dependencies.identity?.actor?.(requestHeaders(request));
+  if (actor === undefined || actor === null) return { status: 401 };
+  if (actor.id !== token.userId) return { status: 403 };
+  if (!tokenMatchesSession(bound, token, actor, dependencies))
+    return { status: 401 };
+  if (tokens.get(request.params.token) !== token) return { status: 404 };
+  tokens.delete(request.params.token);
+  if (token.expires <= Date.now()) return { status: 404 };
+  return { token, actor };
 }
 
 function registerDownloadRoute(
   app: FastifyInstance,
   dependencies: ServerDependencies,
   tokens: Map<string, DownloadToken>,
+  actors: WeakMap<FastifyRequest, Actor | null>,
 ) {
-  app.get<{ Params: { token: string } }>(
+  for (const path of [
     "/mail/attachments/file/:token",
-    async (request, reply) => {
-      const token = tokens.get(request.params.token);
-      if (token === undefined) return reply.code(404).send();
-      if (token.expires <= Date.now()) {
-        tokens.delete(request.params.token);
-        return reply.code(404).send();
-      }
-      const headers = requestHeaders(request);
-      const actor = await dependencies.identity?.actor?.(headers);
-      if (actor === undefined || actor === null) return reply.code(401).send();
-      if (actor.id !== token.userId) return reply.code(403).send();
-      if (tokens.get(request.params.token) !== token)
-        return reply.code(404).send();
-      tokens.delete(request.params.token);
-      if (token.expires <= Date.now()) return reply.code(404).send();
+    "/bound/mail/attachments/file/:token",
+  ])
+    app.get<{ Params: { token: string } }>(path, async (request, reply) => {
+      const result = await consumeToken(request, dependencies, tokens, actors);
+      if ("status" in result) return reply.code(result.status).send();
+      const { token, actor } = result;
       if (dependencies.mail === undefined) return reply.code(503).send();
       const data = await dependencies.mail.download(
         actor,
@@ -97,6 +140,5 @@ function registerDownloadRoute(
         .header("Content-Disposition", "attachment")
         .type("application/octet-stream")
         .send(Buffer.from(data.value));
-    },
-  );
+    });
 }

@@ -10,10 +10,22 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { activeLayout, hubHref } from "../origins.ts";
-import { auth, AuthError, hasWebAuthn } from "./client.ts";
-import { returnKey, startHandoff } from "./handoff.tsx";
+import { activeLayout } from "../origins.ts";
+import { auth, AuthError, hasWebAuthn, createAuthClient } from "./client.ts";
+import { boundFetch } from "./bound-fetch.ts";
+import { returnKey } from "./handoff.tsx";
 import { inEsunoApp } from "../hub/native.ts";
+import { expireSession, sessionKey, sessionQuery } from "./session-state.ts";
+import {
+  useBoundSession,
+  useBoundSessionRotation,
+  useClearBoundSession,
+  useRefreshBoundSession,
+  useOptionalSessionBinding,
+  useBoundSessionExpiry,
+} from "./session-boundary.tsx";
+export { Protected } from "./protected.tsx";
+export { expireSession } from "./session-state.ts";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
 import {
@@ -22,13 +34,10 @@ import {
   DropdownTrigger,
   DropdownItem,
 } from "../ui/dropdown-menu.tsx";
-import { TextField } from "../ui/text-field.tsx";
-import { QRCodeSVG } from "qrcode.react";
+import { AccountSecurityPanel, keyAdded } from "./account-security-panel.tsx";
 import {
-  BackupCodes,
   ChallengeInputs,
   CredentialFields,
-  FactorSummary,
   authenticatorCode,
   challengeHint,
   errorMessage,
@@ -39,67 +48,6 @@ import "./auth.css";
 // oxlint-disable-next-line import/no-unassigned-import
 import "../ui/mono.css";
 
-const sessionKey = ["auth", "session"];
-const keyAdded = "Clé de sécurité ajoutée.";
-const sessionQuery = {
-  queryKey: sessionKey,
-  queryFn: () => auth.session(),
-  retry: false,
-};
-export function expireSession() {
-  if (window.location.pathname === "/settings/billing")
-    sessionStorage.setItem(
-      returnKey,
-      `${window.location.pathname}${window.location.search}`,
-    );
-  sessionStorage.setItem("auth-session-expired", "1");
-  window.dispatchEvent(new Event("opensuite-session-expired"));
-}
-export function Protected({ children }: { children: ReactNode }) {
-  const session = useQuery(sessionQuery);
-  const navigate = useNavigate();
-  const hadSession = useRef(false);
-  useEffect(() => {
-    if (session.data) hadSession.current = true;
-    if (session.isSuccess && session.data === null) {
-      const layout = activeLayout();
-      if (layout.split && layout.host !== "mail") {
-        // Sibling origins obtain their session from the sign-in origin;
-        // after repeated failures, fall back to its sign-in page.
-        if (!startHandoff()) window.location.assign(`${layout.hub}/login`);
-      } else if (hadSession.current) expireSession();
-      else {
-        if (window.location.pathname === "/settings/billing")
-          sessionStorage.setItem(
-            returnKey,
-            `${window.location.pathname}${window.location.search}`,
-          );
-        void navigate({ to: "/login" });
-      }
-    }
-  }, [session.isSuccess, session.data, navigate]);
-  if (session.isPending)
-    return (
-      <main className="auth-loading">
-        <output className="id-spinner">Vérification de votre session…</output>
-      </main>
-    );
-  if (session.isError)
-    return (
-      <main className="auth-loading" role="alert">
-        Impossible de vérifier votre session.{" "}
-        <Button
-          onClick={() => {
-            void session.refetch();
-          }}
-        >
-          Réessayer
-        </Button>
-      </main>
-    );
-  if (session.data === null) return null;
-  return <>{children}</>;
-}
 export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -307,128 +255,364 @@ export function LoginPage() {
     </main>
   );
 }
-export function AccountMenu({ children }: { children?: ReactNode }) {
+// Keep newly issued backup codes in memory across an intentional session rotation.
+let pendingEnrollment: {
+  binding: string;
+  email: string;
+  totpURI: string;
+  backupCodes: string[];
+} | null = null;
+function useAccountIdentity() {
+  const boundSession = useBoundSession();
+  const optionalSession = useQuery({
+    ...sessionQuery,
+    enabled: boundSession === null,
+  });
+  const session = boundSession ?? optionalSession.data ?? null;
+  const [restored] = useState(() => {
+    const value = pendingEnrollment;
+    pendingEnrollment = null;
+    return value &&
+      value.binding === session?.binding &&
+      value.email === session.user.email
+      ? value
+      : null;
+  });
+  return { session, restored };
+}
+
+function useAccountMenuState() {
+  const { session, restored } = useAccountIdentity();
   const [open, setOpen] = useState(
-    () => new URLSearchParams(window.location.search).get("security") === "1",
+    () =>
+      restored !== null ||
+      new URLSearchParams(window.location.search).get("security") === "1",
   );
   const generation = useRef(0);
+  const invalidateGeneration = () => {
+    generation.current++;
+  };
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [enrollment, setEnrollment] = useState<{
     totpURI: string;
     backupCodes: string[];
-  } | null>(null);
+  } | null>(restored);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    restored
+      ? "Validation en deux étapes activée. Enregistrez vos codes de secours avant de fermer."
+      : "",
+  );
   const [newBackupCodes, setNewBackupCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyName, setKeyName] = useState("");
   const client = useQueryClient();
-  const navigate = useNavigate();
-  const session = useQuery(sessionQuery);
+  const refreshSession = useRefreshBoundSession();
+  const binding = useOptionalSessionBinding();
+  const expire = useBoundSessionExpiry();
+  const accountAuth = React.useMemo(
+    () =>
+      binding && !import.meta.env.DEV
+        ? createAuthClient(boundFetch(expire), binding)
+        : auth,
+    [binding, expire],
+  );
   const factors = useQuery({
     queryKey: ["auth", "factors"],
-    queryFn: () => auth.factors(),
+    queryFn: () => accountAuth.factors(),
     enabled: open,
     retry: false,
   });
-  async function refreshFactors() {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: sessionKey }),
-      client.invalidateQueries({ queryKey: ["auth", "factors"] }),
-    ]);
+  async function refreshFactors(
+    beforeReplace?: Parameters<typeof refreshSession>[0],
+  ) {
+    const next = await refreshSession(beforeReplace);
+    // Once rotation changes the binding, the replacement boundary fetches its
+    // own factors. Never issue an old-bound request with the rotated cookie.
+    if (!next || next.binding === session?.binding)
+      await client.invalidateQueries({ queryKey: ["auth", "factors"] });
   }
-  async function manageKey(id?: string) {
-    const requestGeneration = generation.current;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (id) {
-        await auth.removeKey(id, password);
-        if (generation.current !== requestGeneration) return;
-        setNotice("Clé de sécurité retirée.");
-      } else {
-        const codes = await auth.addKey(password, keyName);
-        if (generation.current !== requestGeneration) return;
-        if (codes.length) setNewBackupCodes(codes);
-        setKeyName("");
-        setNotice(keyAdded);
-      }
-      setPassword("");
-      await refreshFactors();
-    } catch (failure) {
-      if (generation.current === requestGeneration)
-        setError(errorMessage(failure));
-    } finally {
-      if (generation.current === requestGeneration) setBusy(false);
+  return {
+    session,
+    open,
+    setOpen,
+    generation,
+    invalidateGeneration,
+    password,
+    setPassword,
+    code,
+    setCode,
+    enrollment,
+    setEnrollment,
+    error,
+    setError,
+    notice,
+    setNotice,
+    newBackupCodes,
+    setNewBackupCodes,
+    busy,
+    setBusy,
+    keyName,
+    setKeyName,
+    client,
+    binding,
+    expire,
+    accountAuth,
+    factors,
+    refreshFactors,
+  };
+}
+
+type AccountModel = ReturnType<typeof useAccountMenuState>;
+
+async function manageKey(m: AccountModel, id?: string) {
+  const {
+    generation,
+    setBusy,
+    setError,
+    setNotice,
+    accountAuth,
+    password,
+    keyName,
+    setNewBackupCodes,
+    setKeyName,
+    setPassword,
+    refreshFactors,
+  } = m;
+  const requestGeneration = generation.current;
+  setBusy(true);
+  setError("");
+  setNotice("");
+  try {
+    if (id) {
+      await accountAuth.removeKey(id, password);
+      if (generation.current !== requestGeneration) return;
+      setNotice("Clé de sécurité retirée.");
+    } else {
+      const codes = await accountAuth.addKey(password, keyName);
+      if (generation.current !== requestGeneration) return;
+      if (codes.length) setNewBackupCodes(codes);
+      setKeyName("");
+      setNotice(keyAdded);
     }
-  }
-  async function signOut() {
-    try {
-      // Best effort: the server also clears this session's push records on sign-out.
-      await clearPushOnSignOut().catch(() => undefined);
-      await auth.signOut();
-    } catch (failure) {
-      if (failure instanceof AuthError && failure.status === 401) {
-        expireSession();
-        return;
-      }
+    setPassword("");
+    await refreshFactors();
+  } catch (failure) {
+    if (generation.current === requestGeneration)
       setError(errorMessage(failure));
-      setOpen(true);
+  } finally {
+    if (generation.current === requestGeneration) setBusy(false);
+  }
+}
+
+async function signOut(
+  m: AccountModel,
+  clearBoundSession: () => void,
+  navigate: ReturnType<typeof useNavigate>,
+) {
+  const { binding, expire, accountAuth, setError, setOpen, client } = m;
+  try {
+    // Best effort: the server also clears this session's push records on sign-out.
+    await clearPushOnSignOut(binding ?? undefined, expire).catch(
+      () => undefined,
+    );
+    await accountAuth.signOut();
+  } catch (failure) {
+    if (failure instanceof AuthError && failure.status === 401) {
+      expireSession();
       return;
     }
-    await client.cancelQueries();
-    client.clear();
-    // Inside the Android shell, the app ends its side (push token, cookies)
-    // and shows its own sign-in.
-    if (nativeSignOut()) return;
-    void navigate({ to: "/login" });
+    setError(errorMessage(failure));
+    setOpen(true);
+    return;
   }
-  async function security(
-    action: "enable" | "verify" | "disable" | "regenerate",
-  ) {
-    const requestGeneration = generation.current;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (action === "enable") {
-        const result = await auth.enable(password);
-        if (generation.current !== requestGeneration) return;
-        setEnrollment(result);
-        setPassword("");
-      }
-      if (action === "verify") {
-        await auth.verify(authenticatorCode(code), false);
-        if (generation.current !== requestGeneration) return;
-        setCode("");
+  pendingEnrollment = null;
+  await client.cancelQueries();
+  client.clear();
+  clearBoundSession();
+  // Inside the Android shell, the app ends its side (push token, cookies)
+  // and shows its own sign-in.
+  if (nativeSignOut()) return;
+  void navigate({ to: "/login" });
+}
+
+async function security(
+  m: AccountModel,
+  rotation: ReturnType<typeof useBoundSessionRotation>,
+  action: "enable" | "verify" | "disable" | "regenerate",
+) {
+  const {
+    generation,
+    setBusy,
+    setError,
+    setNotice,
+    accountAuth,
+    password,
+    setPassword,
+    code,
+    refreshFactors,
+    enrollment,
+    session,
+  } = m;
+  const requestGeneration = generation.current;
+  const mayRotate = action === "verify" || action === "disable";
+  let rotated = false;
+  if (mayRotate) rotation.begin();
+  setBusy(true);
+  setError("");
+  setNotice("");
+  try {
+    if (action === "enable") {
+      const result = await accountAuth.enable(password);
+      if (generation.current !== requestGeneration) return;
+      m.setEnrollment(result);
+      setPassword("");
+    }
+    if (action === "verify") {
+      await accountAuth.verify(authenticatorCode(code), false);
+      if (generation.current === requestGeneration) {
+        m.setCode("");
         setNotice(
           "Validation en deux étapes activée. Enregistrez vos codes de secours avant de fermer.",
         );
-        await refreshFactors();
       }
-      if (action === "disable") {
-        await auth.disable(password);
-        if (generation.current !== requestGeneration) return;
-        setPassword("");
-        setEnrollment(null);
-        setNotice("Application d’authentification désactivée.");
-        await refreshFactors();
-      }
-      if (action === "regenerate") {
-        const codes = await auth.regenerateBackupCodes(password);
-        if (generation.current !== requestGeneration) return;
-        setNewBackupCodes(codes);
-        setPassword("");
-      }
-    } catch (failure) {
-      if (generation.current === requestGeneration)
-        setError(errorMessage(failure));
-    } finally {
-      if (generation.current === requestGeneration) setBusy(false);
+      await refreshFactors((next) => {
+        if (
+          generation.current === requestGeneration &&
+          enrollment &&
+          session?.user.email === next.user.email &&
+          session.binding !== next.binding
+        )
+          pendingEnrollment = {
+            ...enrollment,
+            binding: next.binding,
+            email: next.user.email,
+          };
+      });
+      rotated = true;
     }
+    if (action === "disable") {
+      await accountAuth.disable(password);
+      if (generation.current === requestGeneration) {
+        setPassword("");
+        m.setEnrollment(null);
+        setNotice("Application d’authentification désactivée.");
+      }
+      await refreshFactors();
+      rotated = true;
+    }
+    if (action === "regenerate") {
+      const codes = await accountAuth.regenerateBackupCodes(password);
+      if (generation.current !== requestGeneration) return;
+      m.setNewBackupCodes(codes);
+      setPassword("");
+    }
+  } catch (failure) {
+    if (generation.current === requestGeneration)
+      setError(errorMessage(failure));
+  } finally {
+    if (mayRotate) rotation.finish(rotated);
+    if (generation.current === requestGeneration) setBusy(false);
   }
+}
+
+function AccountSecurityModal({
+  model: m,
+  rotation,
+}: {
+  model: AccountModel;
+  rotation: ReturnType<typeof useBoundSessionRotation>;
+}) {
+  const {
+    session,
+    open,
+    setOpen,
+    invalidateGeneration,
+    password,
+    setPassword,
+    code,
+    setCode,
+    enrollment,
+    setEnrollment,
+    error,
+    setError,
+    notice,
+    newBackupCodes,
+    setNewBackupCodes,
+    busy,
+    setBusy,
+    keyName,
+    setKeyName,
+    factors,
+  } = m;
+  const runSecurity = (
+    action: "enable" | "verify" | "disable" | "regenerate",
+  ) => security(m, rotation, action);
+  const runManageKey = (id?: string) => manageKey(m, id);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        invalidateGeneration();
+        setOpen(value);
+        setEnrollment(null);
+        setNewBackupCodes(null);
+        setBusy(false);
+        if (!value) {
+          setPassword("");
+          setCode("");
+          setEnrollment(null);
+          setNewBackupCodes(null);
+          setError("");
+        }
+      }}
+    >
+      <DialogContent
+        title="Sécurité du compte"
+        description="La validation en deux étapes est facultative. Gérez votre application d’authentification et vos codes de secours."
+        closeLabel="Fermer"
+      >
+        <AccountSecurityPanel
+          factors={factors.data}
+          factorsError={factors.isError}
+          session={session}
+          enrollment={enrollment}
+          setEnrollment={setEnrollment}
+          newBackupCodes={newBackupCodes}
+          setNewBackupCodes={setNewBackupCodes}
+          code={code}
+          setCode={setCode}
+          password={password}
+          setPassword={setPassword}
+          keyName={keyName}
+          setKeyName={setKeyName}
+          busy={busy}
+          error={error}
+          notice={notice}
+          security={runSecurity}
+          manageKey={runManageKey}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AccountMenu({ children }: { children?: ReactNode }) {
+  const m = useAccountMenuState();
+  const {
+    session,
+    setOpen,
+    invalidateGeneration,
+    setEnrollment,
+    setNewBackupCodes,
+    setBusy,
+    setError,
+    setNotice,
+  } = m;
+  const rotation = useBoundSessionRotation();
+  const clearBoundSession = useClearBoundSession();
+  const navigate = useNavigate();
   return (
     <>
       <DropdownMenu>
@@ -440,18 +624,16 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
             aria-label="Menu du compte"
           >
             <span className="avatar" aria-hidden="true">
-              {(session.data?.user.email ?? "?").charAt(0).toUpperCase()}
+              {(session?.user.email ?? "?").charAt(0).toUpperCase()}
             </span>
           </Button>
         </DropdownTrigger>
         <DropdownContent>
-          <div className="menu-label menu-account">
-            {session.data?.user.email}
-          </div>
+          <div className="menu-label menu-account">{session?.user.email}</div>
           <DropdownItem
             className="menu-item"
             onSelect={() => {
-              generation.current++;
+              invalidateGeneration();
               setEnrollment(null);
               setNewBackupCodes(null);
               setBusy(false);
@@ -472,193 +654,14 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
           <DropdownItem
             className="menu-item"
             onSelect={() => {
-              void signOut();
+              void signOut(m, clearBoundSession, navigate);
             }}
           >
             Se déconnecter
           </DropdownItem>
         </DropdownContent>
       </DropdownMenu>
-      <Dialog
-        open={open}
-        onOpenChange={(value) => {
-          generation.current++;
-          setOpen(value);
-          setEnrollment(null);
-          setNewBackupCodes(null);
-          setBusy(false);
-          if (!value) {
-            setPassword("");
-            setCode("");
-            setEnrollment(null);
-            setNewBackupCodes(null);
-            setError("");
-          }
-        }}
-      >
-        <DialogContent
-          title="Sécurité du compte"
-          description="La validation en deux étapes est facultative. Gérez votre application d’authentification et vos codes de secours."
-          closeLabel="Fermer"
-        >
-          <div className="auth-form">
-            {factors.isError && (
-              <p role="alert">
-                Impossible de charger la sécurité du compte. Fermez puis rouvrez ce
-                panneau pour réessayer.
-              </p>
-            )}
-            {enrollment ? (
-              <>
-                <p>Scannez ce code QR avec votre application d’authentification :</p>
-                <QRCodeSVG
-                  value={enrollment.totpURI}
-                  size={192}
-                  marginSize={4}
-                  bgColor="#FFFFFF"
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                  role="img"
-                  aria-label="Code QR de configuration de l’authentification"
-                />
-                <p>Ou saisissez cette clé manuellement :</p>
-                <code className="auth-secret">
-                  {new URL(enrollment.totpURI).searchParams.get("secret")}
-                </code>
-                {enrollment.backupCodes.length > 0 ? (
-                  <>
-                    <p>Conservez ces codes de secours en lieu sûr :</p>
-                    <BackupCodes codes={enrollment.backupCodes} />
-                  </>
-                ) : null}
-                {!factors.data?.totp ? (
-                  <>
-                    <TextField
-                      label="Code d’authentification"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                      autoComplete="one-time-code"
-                      inputMode="numeric"
-                    />
-                    <Button
-                      disabled={busy || !code}
-                      onClick={() => {
-                        void security("verify");
-                      }}
-                    >
-                      Confirmer la configuration
-                    </Button>
-                  </>
-                ) : (
-                  <Button onClick={() => setEnrollment(null)}>Terminé</Button>
-                )}
-              </>
-            ) : newBackupCodes ? (
-              <>
-                <p>
-                  Conservez ces nouveaux codes de secours en lieu sûr.{" "}
-                  {notice !== keyAdded &&
-                    "Vos anciens codes ne fonctionnent plus."}
-                </p>
-                <BackupCodes codes={newBackupCodes} />
-                <Button onClick={() => setNewBackupCodes(null)}>Terminé</Button>
-              </>
-            ) : (
-              <>
-                <FactorSummary
-                  totp={factors.data?.totp ?? false}
-                  {...(session.data?.user.twoFactorEnabled && factors.data
-                    ? { count: factors.data.backupCodesRemaining }
-                    : {})}
-                />
-                <TextField
-                  label="Mot de passe actuel"
-                  type="password"
-                  autoComplete="current-password"
-                  description="Saisissez votre mot de passe actuel pour modifier les réglages ci-dessous."
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-                <Button
-                  disabled={busy || !password || !factors.data}
-                  onClick={() => {
-                    void security(factors.data?.totp ? "disable" : "enable");
-                  }}
-                >
-                  {factors.data?.totp
-                    ? "Désactiver l’application d’authentification"
-                    : "Configurer la validation en deux étapes"}
-                </Button>
-                <p>Clés de sécurité</p>
-                {factors.data?.keys.map((key) => (
-                  <div key={key.id}>
-                    <p>
-                      {key.name} : ajoutée le{" "}
-                      {new Date(key.createdAt).toLocaleDateString("fr-FR")}
-                      {key.lastUsedAt
-                        ? ` ; dernière utilisation le ${new Date(key.lastUsedAt).toLocaleDateString("fr-FR")}`
-                        : ""}
-                    </p>
-                    <Button
-                      disabled={busy || !password || !factors.data}
-                      onClick={() => {
-                        void manageKey(key.id);
-                      }}
-                    >
-                      Retirer {key.name}
-                    </Button>
-                  </div>
-                ))}
-                {!hasWebAuthn() && (
-                  <p>Ce navigateur ne prend pas en charge les clés de sécurité.</p>
-                )}
-                {activeLayout().split && activeLayout().host !== "mail" ? (
-                  <a href={hubHref(activeLayout(), "/mail?security=1")}>
-                    Ajouter une clé de sécurité sur l’adresse de connexion
-                  </a>
-                ) : (
-                  <>
-                    <TextField
-                      label="Nom de la clé de sécurité"
-                      value={keyName}
-                      onChange={(event) => setKeyName(event.target.value)}
-                    />
-                    <Button
-                      disabled={
-                        busy ||
-                        !password ||
-                        !keyName.trim() ||
-                        !hasWebAuthn() ||
-                        !factors.data
-                      }
-                      onClick={() => {
-                        void manageKey();
-                      }}
-                    >
-                      Ajouter une clé de sécurité
-                    </Button>
-                  </>
-                )}
-                {session.data?.user.twoFactorEnabled && (
-                  <Button
-                    disabled={busy || !password || !factors.data}
-                    onClick={() => {
-                      void security("regenerate");
-                    }}
-                  >
-                    Générer de nouveaux codes de secours
-                  </Button>
-                )}
-              </>
-            )}
-            {error && (
-              <p role="alert" className="field-error">
-                {error}
-              </p>
-            )}
-            {notice && <output>{notice}</output>}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AccountSecurityModal model={m} rotation={rotation} />
     </>
   );
 }

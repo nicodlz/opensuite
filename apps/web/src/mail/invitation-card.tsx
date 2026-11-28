@@ -7,7 +7,12 @@ import { formatEventRange, timeZoneLabel } from "../calendar/model.ts";
 import { activeLayout, isExternal, productHref } from "../origins.ts";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
-import { accountId, invitationsClient, mailClient, mailKey } from "./client.ts";
+import {
+  accountId,
+  useMailInvitationsClient,
+  useMailClient,
+  mailKey,
+} from "./client.ts";
 import {
   eventTiming,
   failureCode,
@@ -73,6 +78,7 @@ function CalendarLink({
 }
 
 function Guests({ event }: { event: InvitationEvent }) {
+  const mailClient = useMailClient();
   const [all, setAll] = useState(false);
   const identity = useQuery({
     queryKey: [...mailKey, "identity"],
@@ -332,6 +338,7 @@ function InvitationDetails({
 
 /** The invitation in `message`. Reading it never sends a response. */
 export function InvitationCard({ message }: { message: Message }) {
+  const invitationsClient = useMailInvitationsClient();
   const query = useQuery({
     queryKey: [...mailKey, "invitation", message.id],
     queryFn: () => invitationsClient.read({ accountId, messageId: message.id }),

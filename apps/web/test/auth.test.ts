@@ -12,7 +12,7 @@ describe("authentication API", () => {
             ? input.href
             : input.url;
       calls.push({ path, init });
-      const result = path.endsWith("get-session")
+      const result = path.endsWith("session/bound")
         ? null
         : path.endsWith("sign-in/email")
           ? { twoFactorRedirect: true }
@@ -30,7 +30,7 @@ describe("authentication API", () => {
     await client.verify("backup", true);
     await client.signOut();
     expect(calls.map((call) => call.path)).toEqual([
-      "/api/auth/get-session",
+      "/api/session/bound",
       "/api/auth/sign-in/email",
       "/api/auth/two-factor/verify-totp",
       "/api/auth/two-factor/verify-backup-code",
@@ -53,7 +53,7 @@ describe("authentication API", () => {
     );
     await expect(client.session()).rejects.toMatchObject({
       status: 401,
-      message: "Denied",
+      message: "Could not check your session.",
     });
     await expect(client.session()).rejects.toBeInstanceOf(AuthError);
   });

@@ -3,9 +3,9 @@ import type { Message } from "@opensuite/contracts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Alias } from "../aliases/client.ts";
 import { aliasState } from "../aliases/model.ts";
-import { expireSession } from "../auth/components.tsx";
+import { useBoundSessionExpiry } from "../auth/session-boundary.tsx";
 import { Icon } from "../ui/icons.tsx";
-import { accountId, mailClient } from "./client.ts";
+import { accountId, useMailClient, useAttachmentFetch } from "./client.ts";
 import { InvitationCard } from "./invitation-card.tsx";
 import { mayHaveInvitation } from "./invitation-model.ts";
 import { formatDate, formatFullDate, initials } from "./model.ts";
@@ -21,15 +21,14 @@ function escapeHtml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
-const name = (address: Message["from"]) =>
-  address.name ?? address.email;
-const list = (items: Message["from"][]) =>
-  items.map(name).join(", ");
+const name = (address: Message["from"]) => address.name ?? address.email;
+const list = (items: Message["from"][]) => items.map(name).join(", ");
 
 /** "à moi, Léa" under the sender, which opens the full addressing. */
 function Addressing({ message }: { message: Message }) {
   const [open, setOpen] = useState(false);
-  const short = list([...message.to, ...message.cc]) || "destinataires non divulgués";
+  const short =
+    list([...message.to, ...message.cc]) || "destinataires non divulgués";
   return (
     <div className="om-addressing">
       <button
@@ -50,13 +49,21 @@ function Addressing({ message }: { message: Message }) {
           {message.to.length > 0 && (
             <>
               <dt>À</dt>
-              <dd>{message.to.map((item) => `${name(item)} <${item.email}>`).join(", ")}</dd>
+              <dd>
+                {message.to
+                  .map((item) => `${name(item)} <${item.email}>`)
+                  .join(", ")}
+              </dd>
             </>
           )}
           {message.cc.length > 0 && (
             <>
               <dt>Cc</dt>
-              <dd>{message.cc.map((item) => `${name(item)} <${item.email}>`).join(", ")}</dd>
+              <dd>
+                {message.cc
+                  .map((item) => `${name(item)} <${item.email}>`)
+                  .join(", ")}
+              </dd>
             </>
           )}
           <dt>Date</dt>
@@ -69,13 +76,22 @@ function Addressing({ message }: { message: Message }) {
 
 /** Loads inline CID images once per message, as same-origin blob URLs. */
 function useInlineImages(message: Message) {
-  const [images, setImages] = useState<Record<string, string>>({});
-  const parts = message.attachments.filter(
-    (part) => part.cid && /^image\/(png|jpeg|gif|webp)$/i.test(part.type),
+  const mailClient = useMailClient();
+  const fetchAttachment = useAttachmentFetch();
+  const expire = useBoundSessionExpiry();
+  const [loaded, setLoaded] = useState<{
+    parts: Message["attachments"];
+    images: Record<string, string>;
+  } | null>(null);
+  const parts = useMemo(
+    () =>
+      message.attachments.filter(
+        (part) => part.cid && /^image\/(png|jpeg|gif|webp)$/i.test(part.type),
+      ),
+    [message.attachments],
   );
-  const signature = parts.map((part) => `${part.blobId}:${part.cid}`).join();
   useEffect(() => {
-    if (!signature) return undefined;
+    if (!parts.length) return undefined;
     let cancelled = false;
     const urls: string[] = [];
     void Promise.all(
@@ -91,8 +107,8 @@ function useInlineImages(message: Message) {
             target.protocol !== "blob:"
           )
             return null;
-          const response = await fetch(target);
-          if (response.status === 401) expireSession();
+          const response = await fetchAttachment(target);
+          if (response.status === 401) expire();
           if (!response.ok) return null;
           const objectUrl = URL.createObjectURL(
             new Blob([await response.blob()], { type: part.type }),
@@ -112,19 +128,18 @@ function useInlineImages(message: Message) {
       }),
     ).then((entries) => {
       if (!cancelled)
-        setImages(
-          Object.fromEntries(entries.filter((entry) => entry !== null)),
-        );
+        setLoaded({
+          parts,
+          images: Object.fromEntries(entries.filter((entry) => entry !== null)),
+        });
       return undefined;
     });
     return () => {
       cancelled = true;
       for (const url of urls) URL.revokeObjectURL(url);
     };
-    // The signature captures every input that changes the loaded parts.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature]);
-  return images;
+  }, [parts, mailClient, fetchAttachment, expire]);
+  return loaded?.parts === parts ? loaded.images : {};
 }
 
 function MessageFrame({ title, srcDoc }: { title: string; srcDoc: string }) {
@@ -223,7 +238,10 @@ function MessageView({
         <div className="message-meta">
           <p className="om-sender">
             <strong>{sender}</strong>
-            <time dateTime={message.sentAt} title={formatFullDate(message.sentAt)}>
+            <time
+              dateTime={message.sentAt}
+              title={formatFullDate(message.sentAt)}
+            >
               {formatDate(message.sentAt)}
             </time>
           </p>
@@ -258,10 +276,7 @@ function MessageView({
           </button>
         </div>
       )}
-      <MessageFrame
-        title={`Message de ${sender}`}
-        srcDoc={sanitized.srcDoc}
-      />
+      <MessageFrame title={`Message de ${sender}`} srcDoc={sanitized.srcDoc} />
       <AttachmentChips parts={message.attachments} />
     </article>
   );

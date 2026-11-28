@@ -7,11 +7,13 @@ import {
 } from "@simplewebauthn/browser";
 
 const SessionSchema = z.object({
+  binding: z.string().min(1),
   user: z.object({
     email: z.email(),
     twoFactorEnabled: z.boolean().optional(),
   }),
 });
+export type AuthSession = z.infer<typeof SessionSchema>;
 export const hasWebAuthn = () =>
   typeof Reflect.get(globalThis, "PublicKeyCredential") === "function";
 export class AuthError extends Error {
@@ -21,46 +23,46 @@ export class AuthError extends Error {
     this.status = status;
   }
 }
-export function createAuthClient(fetcher: typeof fetch = fetch) {
-  async function request(path: string, body?: object): Promise<unknown> {
-    const response = await fetcher(`/api/auth/${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      credentials: "same-origin",
-      ...(body === undefined
-        ? {}
-        : {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }),
-    });
+async function fetchBoundSession(fetcher: typeof fetch) {
+  const response = await fetcher("/api/session/bound", {
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new AuthError(response.status, "Could not check your session.");
+  return SessionSchema.nullable().parse(data);
+}
+function authRequest(fetcher: typeof fetch, binding?: string) {
+  return async function request(path: string, body?: object): Promise<unknown> {
+    const response = await fetcher(
+      `/api/${binding ? "bound/" : ""}auth/${path}`,
+      {
+        method: body === undefined ? "GET" : "POST",
+        credentials: "same-origin",
+        headers: {
+          ...(binding ? { "x-opensuite-session-binding": binding } : {}),
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+    );
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       const parsed = z.object({ message: z.string() }).safeParse(data);
       throw new AuthError(
         response.status,
-        parsed.success ? parsed.data.message : "La demande d’authentification a échoué.",
+        parsed.success
+          ? parsed.data.message
+          : "La demande d’authentification a échoué.",
       );
     }
     return data;
-  }
+  };
+}
+type AuthRequest = ReturnType<typeof authRequest>;
+function securityMethods(request: AuthRequest) {
   return {
-    async session() {
-      return SessionSchema.nullable().parse(await request("get-session"));
-    },
-    async signIn(email: string, password: string) {
-      return z
-        .object({ twoFactorRedirect: z.boolean().optional() })
-        .parse(await request("sign-in/email", { email, password }));
-    },
-    async verify(code: string, backup: boolean) {
-      await request(
-        backup ? "two-factor/verify-backup-code" : "two-factor/verify-totp",
-        { code },
-      );
-    },
-    async signOut() {
-      await request("sign-out", {});
-    },
     async enable(password: string) {
       return z
         .object({ totpURI: z.string(), backupCodes: z.array(z.string()) })
@@ -102,7 +104,9 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     },
     async addKey(password: string, name: string) {
       if (!hasWebAuthn())
-        throw new Error("Ce navigateur ne prend pas en charge les clés de sécurité.");
+        throw new Error(
+          "Ce navigateur ne prend pas en charge les clés de sécurité.",
+        );
       const data = z
         .object({
           id: z.string(),
@@ -121,9 +125,35 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     async removeKey(id: string, password: string) {
       await request("security-keys/remove", { id, password });
     },
+  };
+}
+export function createAuthClient(
+  fetcher: typeof fetch = fetch,
+  binding?: string,
+) {
+  const request = authRequest(fetcher, binding);
+  return {
+    session: () => fetchBoundSession(fetcher),
+    async signIn(email: string, password: string) {
+      return z
+        .object({ twoFactorRedirect: z.boolean().optional() })
+        .parse(await request("sign-in/email", { email, password }));
+    },
+    async verify(code: string, backup: boolean) {
+      await request(
+        backup ? "two-factor/verify-backup-code" : "two-factor/verify-totp",
+        { code },
+      );
+    },
+    async signOut() {
+      await request("sign-out", {});
+    },
+    ...securityMethods(request),
     async verifyKey() {
       if (!hasWebAuthn())
-        throw new Error("Ce navigateur ne prend pas en charge les clés de sécurité.");
+        throw new Error(
+          "Ce navigateur ne prend pas en charge les clés de sécurité.",
+        );
       const options = z
         .custom<PublicKeyCredentialRequestOptionsJSON>()
         .parse(await request("two-factor/security-key-options", {}));
@@ -140,7 +170,10 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
         body: JSON.stringify({ target }),
       });
       if (!response.ok)
-        throw new AuthError(response.status, "Impossible de poursuivre la connexion.");
+        throw new AuthError(
+          response.status,
+          "Impossible de poursuivre la connexion.",
+        );
       return z.object({ token: z.string() }).parse(await response.json()).token;
     },
     async redeem(token: string) {

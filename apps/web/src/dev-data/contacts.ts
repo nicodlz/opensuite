@@ -37,8 +37,22 @@ const people: [string, string[]][] = [
   ["Support Esuno", ["support@example.test"]],
 ];
 const books = [
-  { id: "personal", name: "Personnel", isDefault: true, mayRead: true, mayWrite: true, mayDelete: true },
-  { id: "work", name: "Travail", isDefault: false, mayRead: true, mayWrite: true, mayDelete: true },
+  {
+    id: "personal",
+    name: "Personnel",
+    isDefault: true,
+    mayRead: true,
+    mayWrite: true,
+    mayDelete: true,
+  },
+  {
+    id: "work",
+    name: "Travail",
+    isDefault: false,
+    mayRead: true,
+    mayWrite: true,
+    mayDelete: true,
+  },
 ];
 let contacts: Contact[] = people.map(([name, emails], index) => {
   const contact: Contact = {
@@ -49,8 +63,11 @@ let contacts: Contact[] = people.map(([name, emails], index) => {
   };
   // Synthetic numbers (French fiction range) so phone fields show up.
   if (index % 2 === 0)
-    contact.phones = {
-      p1: { number: `+33 6 39 98 ${String(10 + index).padStart(2, "0")} 00`, label: "mobile" },
+    contact.phoneDetails = {
+      p1: {
+        number: `+33 6 39 98 ${String(10 + index).padStart(2, "0")} 00`,
+        label: "mobile",
+      },
     };
   return contact;
 });
@@ -60,16 +77,27 @@ const bump = () => {
   version += 1;
 };
 const fold = (value: string) =>
-  value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 function find(id: string) {
   const contact = contacts.find((item) => item.id === id);
   if (!contact)
-    throw new ORPCError("NOT_FOUND", { status: 404, defined: true, message: "Contact not found" });
+    throw new ORPCError("NOT_FOUND", {
+      status: 404,
+      defined: true,
+      message: "Contact not found",
+    });
   return contact;
 }
 function failIfAsked() {
   if (sessionStorage.getItem("contacts-fixture") === "unavailable")
-    throw new ORPCError("UPSTREAM_UNAVAILABLE", { status: 503, defined: true, message: "Contacts service unavailable" });
+    throw new ORPCError("UPSTREAM_UNAVAILABLE", {
+      status: 503,
+      defined: true,
+      message: "Contacts service unavailable",
+    });
 }
 type Parsed = { contact: ContactContent | null; warnings: string[] };
 function parse(vcard: string): Parsed[] {
@@ -78,14 +106,24 @@ function parse(vcard: string): Parsed[] {
     .filter((card) => /BEGIN:VCARD/i.test(card))
     .map((card) => {
       const name = /^FN[^:]*:(.*)$/im.exec(card)?.[1]?.trim() ?? "";
-      const emails = [...card.matchAll(/^EMAIL[^:]*:(.*)$/gim)].map((match) => (match[1] ?? "").trim());
-      return name ? { contact: { name, emails }, warnings: [] } : { contact: null, warnings: ["Fiche sans nom"] };
+      const emails = [...card.matchAll(/^EMAIL[^:]*:(.*)$/gim)].map((match) =>
+        (match[1] ?? "").trim(),
+      );
+      return name
+        ? { contact: { name, emails }, warnings: [] }
+        : { contact: null, warnings: ["Fiche sans nom"] };
     });
 }
 const serialize = (list: Pick<ContactContent, "name" | "emails">[]) =>
   list
     .map((contact) =>
-      ["BEGIN:VCARD", "VERSION:4.0", `FN:${contact.name}`, ...contact.emails.map((email) => `EMAIL:${email}`), "END:VCARD"].join("\r\n"),
+      [
+        "BEGIN:VCARD",
+        "VERSION:4.0",
+        `FN:${contact.name}`,
+        ...contact.emails.map((email) => `EMAIL:${email}`),
+        "END:VCARD",
+      ].join("\r\n"),
     )
     .join("\r\n");
 const pause = () => new Promise((resolve) => setTimeout(resolve, 120));
@@ -101,7 +139,10 @@ export const fakeContactsClient: ContactsClient = {
     failIfAsked();
     const query = fold(input.query ?? "");
     const matched = contacts.filter(
-      (contact) => !query || fold(contact.name).includes(query) || contact.emails.some((email) => fold(email).includes(query)),
+      (contact) =>
+        !query ||
+        fold(contact.name).includes(query) ||
+        contact.emails.some((email) => fold(email).includes(query)),
     );
     const position = input.position ?? 0;
     return {
@@ -114,14 +155,19 @@ export const fakeContactsClient: ContactsClient = {
   async create(input) {
     await pause();
     const id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    contacts = [...contacts, { id, ...input.contact, addressBookIds: [input.bookId] }];
+    contacts = [
+      ...contacts,
+      { id, ...input.contact, addressBookIds: [input.bookId] },
+    ];
     bump();
     return { id };
   },
   async update(input) {
     await pause();
     const contact = find(input.contactId);
-    contacts = contacts.map((item) => (item.id === contact.id ? { ...item, ...input.contact } : item));
+    contacts = contacts.map((item) =>
+      item.id === contact.id ? { ...item, ...input.contact } : item,
+    );
     bump();
     return { success: true as const };
   },
@@ -140,7 +186,11 @@ export const fakeContactsClient: ContactsClient = {
         contact: card.contact,
         duplicate:
           card.contact !== null &&
-          contacts.some((contact) => contact.emails.some((email) => card.contact?.emails.includes(email))),
+          contacts.some((contact) =>
+            contact.emails.some((email) =>
+              card.contact?.emails.includes(email),
+            ),
+          ),
         warnings: card.warnings,
       })),
     };
@@ -151,7 +201,14 @@ export const fakeContactsClient: ContactsClient = {
     let imported = 0;
     for (const card of cards)
       if (card.contact) {
-        contacts = [...contacts, { id: `i${version}-${imported}`, ...card.contact, addressBookIds: [input.bookId] }];
+        contacts = [
+          ...contacts,
+          {
+            id: `i${version}-${imported}`,
+            ...card.contact,
+            addressBookIds: [input.bookId],
+          },
+        ];
         imported += 1;
       }
     bump();
@@ -160,7 +217,9 @@ export const fakeContactsClient: ContactsClient = {
   async export(input) {
     await pause();
     return {
-      vcard: serialize(contacts.filter((contact) => input.ids.includes(contact.id))),
+      vcard: serialize(
+        contacts.filter((contact) => input.ids.includes(contact.id)),
+      ),
       warnings: [],
     };
   },
@@ -170,7 +229,13 @@ export const fakeContactsClient: ContactsClient = {
     return {
       suggestions: contacts
         .filter((contact) => fold(contact.name).includes(query))
-        .flatMap((contact) => contact.emails.map((email) => ({ name: contact.name, email, source: "contact" as const })))
+        .flatMap((contact) =>
+          contact.emails.map((email) => ({
+            name: contact.name,
+            email,
+            source: "contact" as const,
+          })),
+        )
         .slice(0, input.limit ?? 10),
     };
   },

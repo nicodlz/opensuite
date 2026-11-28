@@ -8,7 +8,12 @@ import { ComposeDock } from "./compose-dock.tsx";
 import { conversationFocus, restingFocus, useFocusAfter } from "./focus.ts";
 import { ListBody } from "./list-body.tsx";
 import { ListToolbar } from "./list-toolbar.tsx";
-import { ConfirmDelete, HelpButton, ShortcutHelp } from "./mail-dialogs.tsx";
+import {
+  ConfirmDelete,
+  HelpButton,
+  NewFolderDialog,
+  ShortcutHelp,
+} from "./mail-dialogs.tsx";
 import { MailFab } from "./mail-fab.tsx";
 import { MailReader } from "./mail-reader.tsx";
 import { MailSearchBox, SearchChips, filterCount } from "./mail-search.tsx";
@@ -21,6 +26,7 @@ import { useDevicePrefs } from "./settings/model.ts";
 import type { QuickAction } from "./thread-row.tsx";
 import { useUndoOffer } from "./undo.ts";
 import { useComposers } from "./use-composers.ts";
+import { useCreateFolder } from "./use-create-folder.ts";
 import { useMailActions } from "./use-mail-actions.ts";
 import { useMailData } from "./use-mail-data.ts";
 import { useMailKeys } from "./use-mail-keys.ts";
@@ -144,6 +150,7 @@ export function MailPage() {
     );
     lastChecked.current = id;
   }
+  const newFolder = useCreateFolder(selectFolder);
   const refresh = () => Promise.all([threads.refetch(), mailboxes.refetch()]);
   // Rows are memoized; their callbacks stay the same and call the latest.
   const handlers = { openThread, toggleCheck, ...actions, ...data };
@@ -245,6 +252,7 @@ export function MailPage() {
           labels={data.labels}
           folder={folder}
           onSelect={selectFolder}
+          onNewFolder={newFolder.start}
         />
       }
       search={
@@ -389,6 +397,15 @@ export function MailPage() {
         onCancel={() => actions.setConfirmDelete(null)}
         onConfirm={(ids) => actions.perform(ids, { type: "delete" })}
       />
+      {newFolder.open && (
+        <NewFolderDialog
+          open
+          pending={newFolder.pending}
+          error={newFolder.error}
+          onClose={newFolder.close}
+          onCreate={newFolder.submit}
+        />
+      )}
       <ShortcutHelp open={help} onOpenChange={setHelp} />
     </AppShell>
   );

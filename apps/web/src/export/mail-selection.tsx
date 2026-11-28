@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
 import type { Mailbox, Message, ThreadSummary } from "@opensuite/contracts";
-import { accountId, mailClient } from "../mail/client.ts";
+import { accountId, useMailClient } from "../mail/client.ts";
 import { Button } from "../ui/button.tsx";
 import { Glyph } from "../ui/glyphs.tsx";
 
@@ -12,6 +12,7 @@ type Props = {
   onExport: (format: "eml" | "mbox", ids: string[]) => void;
 };
 function useMailboxes(setNotice: Props["setNotice"]) {
+  const mailClient = useMailClient();
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [mailbox, setMailbox] = useState("");
   useEffect(() => {
@@ -23,10 +24,11 @@ function useMailboxes(setNotice: Props["setNotice"]) {
         return undefined;
       })
       .catch(() => setNotice("Impossible de charger les dossiers."));
-  }, [setNotice]);
+  }, [setNotice, mailClient]);
   return { mailboxes, mailbox, setMailbox };
 }
 function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
+  const mailClient = useMailClient();
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   useEffect(() => {
@@ -47,7 +49,7 @@ function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
     return () => {
       current = false;
     };
-  }, [mailbox, setNotice]);
+  }, [mailbox, setNotice, mailClient]);
   async function more() {
     if (!nextCursor) return;
     const result = await mailClient.threads({
@@ -71,6 +73,7 @@ function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
   };
 }
 function useMessages(props: Props) {
+  const mailClient = useMailClient();
   const [messages, setMessages] = useState<Message[]>([]);
   const [selected, setSelected] = useState<{ id: string; label: string }[]>([]);
   async function open(threadId: string) {
@@ -114,7 +117,9 @@ function MessageOptions({
     <fieldset className="export-messages">
       <legend>Messages de la conversation</legend>
       {messages.length === 0 && (
-        <p className="settings-muted">Ouvrez une conversation pour choisir ses messages.</p>
+        <p className="settings-muted">
+          Ouvrez une conversation pour choisir ses messages.
+        </p>
       )}
       {messages.map((message) => (
         <label key={message.id} className="settings-check">
@@ -127,7 +132,10 @@ function MessageOptions({
           <span>
             {message.subject || "(Sans objet)"}{" "}
             <small className="settings-muted">
-              {new Date(message.sentAt).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })}
+              {new Date(message.sentAt).toLocaleString("fr-FR", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
             </small>
           </span>
         </label>
@@ -146,7 +154,9 @@ function MailDownloadButtons({
 }) {
   return (
     <div className="settings-row export-buttons">
-      <p className="settings-muted">{selected.length} message(s) sélectionné(s) sur 100 au maximum</p>
+      <p className="settings-muted">
+        {selected.length} message(s) sélectionné(s) sur 100 au maximum
+      </p>
       <Button
         variant="secondary"
         disabled={busy || selected.length !== 1}
@@ -238,7 +248,10 @@ export function MailSelection(props: Props) {
     }
   }
   return (
-    <section className="settings-card export-mail" aria-labelledby="mail-export-heading">
+    <section
+      className="settings-card export-mail"
+      aria-labelledby="mail-export-heading"
+    >
       <div className="export-card">
         <span className="export-icon">
           <Glyph name="mail" />
@@ -246,7 +259,9 @@ export function MailSelection(props: Props) {
         <div>
           <h2 id="mail-export-heading">E-mails</h2>
           <p className="settings-muted">
-            Choisissez les messages à exporter : 100 messages et 20 Mo au maximum par exportation, 10 Mo par message. Un seul message s’exporte en .eml ; plusieurs, en .mbox.
+            Choisissez les messages à exporter : 100 messages et 20 Mo au
+            maximum par exportation, 10 Mo par message. Un seul message
+            s’exporte en .eml ; plusieurs, en .mbox.
           </p>
         </div>
       </div>
@@ -286,7 +301,12 @@ export function MailSelection(props: Props) {
             ))}
           </ul>
           {conversations.nextCursor && (
-            <Button variant="ghost" size="small" disabled={props.busy} onClick={() => void more()}>
+            <Button
+              variant="ghost"
+              size="small"
+              disabled={props.busy}
+              onClick={() => void more()}
+            >
               Conversations suivantes
             </Button>
           )}

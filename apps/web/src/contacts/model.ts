@@ -101,7 +101,7 @@ export function merge(group: readonly Contact[]) {
 }
 
 const detailFields = [
-  "phones",
+  "phoneDetails",
   "addresses",
   "organizations",
   "titles",

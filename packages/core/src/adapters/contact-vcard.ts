@@ -9,6 +9,7 @@ import {
   canonicalRawProperties,
   contactPropertyName as propertyName,
   fieldProperties,
+  nativePhones,
   records,
   scalar,
   componentValues,
@@ -22,9 +23,12 @@ export function importedNativeFields(
       ([key, value]) =>
         value !== undefined &&
         value !== null &&
+        key !== "phones" &&
         (key === "uid" || Object.hasOwn(fieldProperties, key)),
     ),
   );
+  const phones = nativePhones(contact);
+  if (phones !== undefined && phones !== null) fields["phones"] = phones;
   if (contact.vCard)
     fields["vCard"] = {
       ...contact.vCard,
@@ -371,7 +375,7 @@ export function writeContactCard(contact: ContactContent): string {
   const rawNames = new Set(
     rawProperties.map((property) => propertyName(property[0])),
   );
-  for (const [id, phone] of records(contact.phones))
+  for (const [id, phone] of records(nativePhones(contact)))
     if (!rawNames.has("tel"))
       writer.add(
         "tel",

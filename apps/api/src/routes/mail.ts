@@ -25,6 +25,10 @@ export const mailRouter = {
       const { actor, service } = access(context);
       return result(service.mailboxes(actor, input.accountId));
     }),
+    createMailbox: mail.createMailbox.handler(({ context, input }) => {
+      const { actor, service } = access(context);
+      return result(service.createMailbox(actor, input.accountId, input.name));
+    }),
     threads: mail.threads.handler(({ context, input }) => {
       const { actor, service } = access(context);
       return result(service.threads(actor, input.accountId, input));
@@ -74,7 +78,12 @@ export const mailRouter = {
     download: mail.download.handler(async ({ context, input }) => {
       const { actor, service } = access(context);
       await result(service.download(actor, input.accountId, input.blobId));
-      return context.downloads.issue(actor.id, input.accountId, input.blobId);
+      return context.downloads.issue(
+        actor.id,
+        input.accountId,
+        input.blobId,
+        context.boundSession,
+      );
     }),
   }),
   ...scheduled.router({

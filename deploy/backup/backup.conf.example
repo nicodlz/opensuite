@@ -13,6 +13,10 @@ BACKUP_SECRET_ACCESS_KEY='replace-me'
 BACKUP_PASSWORD_FILE='/etc/opensuite/restic-password'
 # Private encrypted filesystem with room for dumps, volumes and manifests.
 BACKUP_SCRATCH='/var/lib/opensuite-backup-scratch'
+# Optional: keep a full object cache on the encrypted scratch filesystem and
+# transfer only changed objects. See the capacity and verification trade-offs
+# in docs/operations/backup.md before enabling.
+BACKUP_INCREMENTAL_CACHE=0
 # Minimum free scratch before stopping services; size it for this installation.
 BACKUP_SCRATCH_RESERVE_BYTES=4294967296
 # Set to 1 when Vault is enabled even if its container/database is absent.

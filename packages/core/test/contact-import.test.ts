@@ -95,7 +95,11 @@ describe("non-destructive contact import enrichment", () => {
       };
       const result = planContactImport(
         guardedCodec,
-        [entry(content({ phones: { mobile: { number: "+33612345678" } } }))],
+        [
+          entry(
+            content({ phoneDetails: { mobile: { number: "+33612345678" } } }),
+          ),
+        ],
         [record],
         "personal",
       );
@@ -112,7 +116,7 @@ describe("non-destructive contact import enrichment", () => {
     const record = stored();
     const incoming = content({
       uid: "old-google-uid",
-      phones: { phone: { number: "+33612345678", label: "Mobile" } },
+      phoneDetails: { phone: { number: "+33612345678", label: "Mobile" } },
     });
     const result = plan([incoming], [record]);
     expect(result.create).toEqual({});
@@ -125,7 +129,7 @@ describe("non-destructive contact import enrichment", () => {
     const next = codec.content(apply(record, update(result)));
     expect(next.name).toBe("Marie corrigée");
     expect(next.uid).toBe("native-legacy");
-    expect(Object.values(next.phones ?? {})).toEqual([
+    expect(Object.values(next.phoneDetails ?? {})).toEqual([
       { number: "+33612345678", label: "Mobile" },
     ]);
     expect(codec.serialize([next])).toContain("+33612345678");
@@ -135,7 +139,7 @@ describe("non-destructive contact import enrichment", () => {
   it("replays the same rich source without any second write or duplicate", () => {
     const record = stored();
     const incoming = content({
-      phones: {
+      phoneDetails: {
         source: { number: "+33 6 12 34 56 78", contexts: { private: true } },
       },
     });
@@ -150,7 +154,7 @@ describe("non-destructive contact import enrichment", () => {
 
   it("preserves phone IDs, user labels, extensions and explicit metadata while filling missing metadata", () => {
     const record = stored({
-      phones: {
+      phoneDetails: {
         chosen: {
           number: "+33123456789;ext=12",
           label: "Mon libellé",
@@ -159,7 +163,7 @@ describe("non-destructive contact import enrichment", () => {
       },
     });
     const incoming = content({
-      phones: {
+      phoneDetails: {
         p0: {
           number: "+33 (1) 23-45-67-89;ext=12",
           label: "Source",
@@ -170,14 +174,14 @@ describe("non-destructive contact import enrichment", () => {
     });
     const result = plan([incoming], [record]);
     const next = codec.content(apply(record, update(result)));
-    expect(next.phones?.["chosen"]).toMatchObject({
+    expect(next.phoneDetails?.["chosen"]).toMatchObject({
       number: "+33123456789;ext=12",
       label: "Mon libellé",
       contexts: { work: false, private: true },
     });
-    expect(Object.values(next.phones ?? {})).toHaveLength(2);
+    expect(Object.values(next.phoneDetails ?? {})).toHaveLength(2);
     expect(
-      Object.values(next.phones ?? {}).some((phone) =>
+      Object.values(next.phoneDetails ?? {}).some((phone) =>
         phone.number.endsWith("ext=13"),
       ),
     ).toBe(true);
@@ -185,8 +189,8 @@ describe("non-destructive contact import enrichment", () => {
 
   it("unions two source cards into one creation and records both contributing indices", () => {
     const result = plan([
-      content({ phones: { a: { number: "+33111111111" } } }),
-      content({ phones: { b: { number: "+33222222222" } } }),
+      content({ phoneDetails: { a: { number: "+33111111111" } } }),
+      content({ phoneDetails: { b: { number: "+33222222222" } } }),
     ]);
     expect(Object.keys(result.create)).toEqual(["item0"]);
     expect(result.createdEntries.get("item0")).toEqual([0, 1]);
@@ -195,7 +199,7 @@ describe("non-destructive contact import enrichment", () => {
         id: "new",
         addressBookIds: { personal: true },
         ...result.create["item0"],
-      }).phones,
+      }).phoneDetails,
     ).toEqual({
       a: { number: "+33111111111" },
       import1: { number: "+33222222222" },
@@ -203,9 +207,13 @@ describe("non-destructive contact import enrichment", () => {
   });
 
   it("unions repeated historical sources into one update and skips non-contributing cards", () => {
-    const phone = content({ phones: { p: { number: "+33111111111" } } });
+    const phone = content({ phoneDetails: { p: { number: "+33111111111" } } });
     const result = plan(
-      [phone, phone, content({ phones: { p: { number: "+33222222222" } } })],
+      [
+        phone,
+        phone,
+        content({ phoneDetails: { p: { number: "+33222222222" } } }),
+      ],
       [stored()],
     );
     expect(result.updatedEntries.get("legacy")).toEqual([0, 2]);
@@ -219,7 +227,7 @@ describe("non-destructive contact import enrichment", () => {
     const incoming = content({
       uid: "source-id",
       emails: ["b@example.test"],
-      phones: { p: { number: "+33111111111" } },
+      phoneDetails: { p: { number: "+33111111111" } },
     });
     const collision = plan([incoming], [a, b]);
     expect(collision.failed).toEqual([{ index: 0, reason: "ambiguous_match" }]);
@@ -233,7 +241,7 @@ describe("non-destructive contact import enrichment", () => {
     const incoming = content({
       name: " Sans   Email ",
       emails: [],
-      phones: { p: { number: "0612345678" } },
+      phoneDetails: { p: { number: "0612345678" } },
     });
     const automatic = plan([incoming], [record]);
     expect(automatic.failed).toEqual([
@@ -252,14 +260,14 @@ describe("non-destructive contact import enrichment", () => {
     const record = stored({
       name: "Alice",
       emails: [],
-      phones: { p: { number: "+33111111111" } },
+      phoneDetails: { p: { number: "+33111111111" } },
     });
     const result = plan(
       [
         content({
           name: "Bob",
           emails: [],
-          phones: { p: { number: "+33111111111" } },
+          phoneDetails: { p: { number: "+33111111111" } },
         }),
       ],
       [record],
@@ -269,7 +277,9 @@ describe("non-destructive contact import enrichment", () => {
   });
 
   it("refuses outside-book, multi-book and missing explicitly selected targets", () => {
-    const incoming = content({ phones: { p: { number: "+33111111111" } } });
+    const incoming = content({
+      phoneDetails: { p: { number: "+33111111111" } },
+    });
     const outside = plan([incoming], [stored({}, "legacy", { other: true })]);
     expect(outside.failed[0]?.reason).toBe("different_address_book");
     const shared = plan(
@@ -323,12 +333,12 @@ describe("non-destructive contact import enrichment", () => {
       const source = content({
         name: "Même nom",
         emails: ["second@example.test"],
-        phones: { source: { number } },
+        phoneDetails: { source: { number } },
       });
       const existing = stored({
         name: "Même nom",
         emails: ["first@example.test"],
-        phones: { user: { number } },
+        phoneDetails: { user: { number } },
       });
       const result = plan([source], [existing]);
       expect(result.update).toEqual({});
@@ -340,14 +350,14 @@ describe("non-destructive contact import enrichment", () => {
     const existing = stored({
       name: "Même nom",
       emails: ["first@example.test"],
-      phones: { user: { number: "+33123456789" } },
+      phoneDetails: { user: { number: "+33123456789" } },
     });
     const result = plan(
       [
         content({
           name: "Même nom",
           emails: ["second@example.test"],
-          phones: { source: { number: "+33123456789" } },
+          phoneDetails: { source: { number: "+33123456789" } },
         }),
       ],
       [existing],

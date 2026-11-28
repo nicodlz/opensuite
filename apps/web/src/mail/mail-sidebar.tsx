@@ -30,12 +30,14 @@ export function MailFolders({
   labels,
   folder,
   onSelect,
+  onNewFolder,
 }: {
   loading: boolean;
   system: Mailbox[];
   labels: Mailbox[];
   folder: string;
   onSelect: (id: string) => void;
+  onNewFolder?: () => void;
 }) {
   return (
     <nav aria-label="Dossiers">
@@ -56,7 +58,16 @@ export function MailFolders({
           onClick={() => onSelect(item.id)}
         />
       ))}
-      {labels.length > 0 && <p className="shell-nav-heading">Libellés</p>}
+      {(labels.length > 0 || onNewFolder) && (
+        <p className="shell-nav-heading">Dossiers</p>
+      )}
+      {onNewFolder && (
+        <SidebarItem
+          icon="plus"
+          label="Nouveau dossier"
+          onClick={onNewFolder}
+        />
+      )}
       {labels.map((item) => (
         <SidebarItem
           key={item.id}
