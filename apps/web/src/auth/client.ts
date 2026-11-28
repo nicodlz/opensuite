@@ -38,7 +38,7 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
       const parsed = z.object({ message: z.string() }).safeParse(data);
       throw new AuthError(
         response.status,
-        parsed.success ? parsed.data.message : "Authentication request failed.",
+        parsed.success ? parsed.data.message : "La demande d’authentification a échoué.",
       );
     }
     return data;
@@ -102,7 +102,7 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     },
     async addKey(password: string, name: string) {
       if (!hasWebAuthn())
-        throw new Error("Security keys are not supported by this browser.");
+        throw new Error("Ce navigateur ne prend pas en charge les clés de sécurité.");
       const data = z
         .object({
           id: z.string(),
@@ -123,7 +123,7 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     },
     async verifyKey() {
       if (!hasWebAuthn())
-        throw new Error("Security keys are not supported by this browser.");
+        throw new Error("Ce navigateur ne prend pas en charge les clés de sécurité.");
       const options = z
         .custom<PublicKeyCredentialRequestOptionsJSON>()
         .parse(await request("two-factor/security-key-options", {}));
@@ -140,7 +140,7 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
         body: JSON.stringify({ target }),
       });
       if (!response.ok)
-        throw new AuthError(response.status, "Could not continue sign-in.");
+        throw new AuthError(response.status, "Impossible de poursuivre la connexion.");
       return z.object({ token: z.string() }).parse(await response.json()).token;
     },
     async redeem(token: string) {

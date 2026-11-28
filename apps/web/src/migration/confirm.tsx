@@ -41,7 +41,7 @@ export function ConfirmAction({
           {label}
         </Button>
       </DialogPrimitive.Trigger>
-      <DialogContent title={title} description={description}>
+      <DialogContent title={title} description={description} closeLabel="Fermer">
         {acknowledge && (
           <label className="migration-filter">
             <input
@@ -58,7 +58,7 @@ export function ConfirmAction({
             variant="secondary"
             onClick={() => setOpen(false)}
           >
-            Keep it
+            Conserver
           </Button>
           <Button
             type="button"

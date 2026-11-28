@@ -57,7 +57,7 @@ function useCalendarRequests(jobId: string, runner: Runner) {
     networkMode,
     mutationFn: () => clients.calendar.delete({ jobId }),
     onSuccess: async () => {
-      toast.notify({ message: "Removed from your migrations." });
+      toast.notify({ message: "Retirée de vos migrations." });
       // Leave first, so the removed job is not requested again.
       await navigate({ to: "/settings/migration" });
       queryClient.removeQueries({ queryKey: [...key, "calendar", jobId] });
@@ -85,13 +85,13 @@ function RetargetForm({
       }}
     >
       <Select
-        label="Another calendar"
+        label="Autre agenda"
         value={calendarId}
         options={calendars.data?.calendars ?? []}
         onChange={setCalendarId}
       />
       <Button type="submit" disabled={busy || !calendarId}>
-        Preview with this calendar
+        Aperçu avec cet agenda
       </Button>
     </form>
   );
@@ -119,35 +119,35 @@ function PhaseButtons({
     <div className="migration-actions">
       {preview && (
         <Button disabled={busy} onClick={() => requests.confirm.mutate()}>
-          Start import
+          Lancer l’importation
         </Button>
       )}
       {phase === "paused" && (
         <Button disabled={busy} onClick={runner.start}>
-          Continue import
+          Continuer l’importation
         </Button>
       )}
       {phase === "running" && (
         <Button variant="secondary" onClick={runner.stop}>
-          Pause
+          Mettre en pause
         </Button>
       )}
       {moving && (
         <ConfirmAction
-          label="Cancel import"
-          title="Cancel this import?"
-          description="Events already imported stay in your calendar. The rest are not imported; an event being imported right now may still complete."
-          confirmLabel="Cancel import"
+          label="Annuler l’importation"
+          title="Annuler cette importation ?"
+          description="Les événements déjà importés restent dans votre agenda. Le reste n’est pas importé ; un événement en cours d’importation peut encore aboutir."
+          confirmLabel="Annuler l’importation"
           disabled={busy}
           onConfirm={() => requests.abandon.mutate()}
         />
       )}
       {!moving && settled && (
         <ConfirmAction
-          label={preview ? "Discard preview" : "Remove from list"}
-          title={preview ? "Discard this preview?" : "Remove this report?"}
-          description="Events already in your calendar are not changed; only this migration and its report are removed."
-          confirmLabel="Remove"
+          label={preview ? "Abandonner l’aperçu" : "Retirer de la liste"}
+          title={preview ? "Abandonner cet aperçu ?" : "Retirer ce rapport ?"}
+          description="Les événements déjà présents dans votre agenda ne changent pas ; seuls cette migration et son rapport sont retirés."
+          confirmLabel="Retirer"
           disabled={busy}
           onConfirm={() => requests.remove.mutate()}
         />
@@ -177,14 +177,14 @@ export function CalendarActions({
     <div className="migration-job-actions">
       {phase === "paused" && (
         <p className="migration-note">
-          Calendar imports run while this page is open. If you leave, come back
-          here and continue.
+          Les importations d’agenda se poursuivent tant que cette page est
+          ouverte. Si vous la quittez, revenez ici pour continuer.
         </p>
       )}
       {runner.waiting && (
         <output className="migration-note">
-          The server limits how fast events are imported. The import continues
-          in about a minute.
+          Le serveur limite le rythme d’importation des événements. L’importation
+          reprend dans une minute environ.
         </output>
       )}
       <PhaseButtons

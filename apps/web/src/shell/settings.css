@@ -1,0 +1,158 @@
+/* Account settings, setup and sign-in: one quiet, black-and-white layout. */
+.settings-page {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px 32px 96px;
+}
+.settings-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 0 28px;
+}
+.settings-header h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.settings-subtitle {
+  max-width: 640px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-page h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.settings-page h3 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.settings-page p {
+  line-height: 1.5;
+}
+.settings-page .eyebrow {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.settings-page :is(.settings-card, .vault-card, .billing-card, .setup-card) {
+  margin: 0 0 16px;
+  padding: 24px;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: none;
+}
+.settings-page :is(.settings-card, .vault-card, .billing-card) > h2 {
+  margin-bottom: 12px;
+}
+.settings-page :is(table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+.settings-page :is(th, td) {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+}
+.settings-page th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.settings-page select.field-input,
+.settings-page select {
+  min-height: 44px;
+  border-radius: 10px;
+}
+.settings-page :is(.alias-notice, .billing-info, output.settings-notice) {
+  display: block;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.settings-page [role="alert"]:not(.field-error) {
+  padding: 12px 16px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--foreground);
+}
+.settings-page a:not(.button):not(.shell-nav-item) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settings-section {
+  margin-top: 32px;
+}
+.settings-section > h2 {
+  margin-bottom: 12px;
+}
+.settings-muted {
+  color: var(--muted);
+}
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.settings-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.settings-list > li:last-child {
+  border-bottom: 0;
+}
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  accent-color: var(--foreground);
+}
+@media (max-width: 700px) {
+  .settings-page {
+    padding: 0 16px calc(96px + var(--safe-bottom));
+  }
+  .settings-header {
+    padding: 16px 0 20px;
+  }
+  .settings-header h1 {
+    font-size: 24px;
+  }
+  .settings-actions,
+  .settings-actions .button {
+    width: 100%;
+  }
+  .settings-page :is(.settings-card, .vault-card, .billing-card, .setup-card) {
+    padding: 16px;
+  }
+}

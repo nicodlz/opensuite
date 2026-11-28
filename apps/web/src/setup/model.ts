@@ -1,5 +1,12 @@
 import type { ManagedDomain, SetupStatus } from "@opensuite/contracts";
 export type StepStatus = "Complete" | "Attention" | "Pending" | "Unknown";
+/** What each step status says to the administrator. */
+export const statusLabel: Record<StepStatus, string> = {
+  Complete: "Terminé",
+  Attention: "Action requise",
+  Pending: "À faire",
+  Unknown: "Inconnu",
+};
 export function dkimStatus(domain: ManagedDomain | undefined): StepStatus {
   if (!domain || !domain.checkedAt) return "Pending";
   const records = domain.records.filter((record) =>
@@ -62,8 +69,8 @@ export function stepStatuses(
 
 /** "2 hours ago": the age of a marker, in the largest whole unit. */
 export function formatAge(seconds: number) {
-  if (seconds < 60) return "less than a minute ago";
-  const format = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+  if (seconds < 60) return "il y a moins d’une minute";
+  const format = new Intl.RelativeTimeFormat("fr", { numeric: "always" });
   if (seconds < 3600) return format.format(-Math.floor(seconds / 60), "minute");
   if (seconds < 86_400)
     return format.format(-Math.floor(seconds / 3600), "hour");

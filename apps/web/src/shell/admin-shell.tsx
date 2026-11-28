@@ -18,9 +18,9 @@ import { useOptionalSession } from "./session.ts";
 import { storeWorkspaceLabel, useWorkspaceLabel } from "./workspace-label.ts";
 
 const adminPages = [
-  { to: "/status", label: "System status", icon: "status" },
-  { to: "/setup", label: "Setup wizard", icon: "sparkle" },
-  { to: "/domains", label: "Domains", icon: "globe" },
+  { to: "/status", label: "État du système", icon: "status" },
+  { to: "/setup", label: "Assistant de configuration", icon: "sparkle" },
+  { to: "/domains", label: "Domaines", icon: "globe" },
 ] as const;
 /** The status page also answers at the root for visitors without a session. */
 const adminPage = (path: string) =>
@@ -41,7 +41,7 @@ function WorkspaceLabelForm({
     event.preventDefault();
     const value = draft.trim();
     if (!value) {
-      setError("Enter a workspace label.");
+      setError("Saisissez un nom d’espace de travail.");
       return;
     }
     onSave(value);
@@ -49,15 +49,15 @@ function WorkspaceLabelForm({
   return (
     <form onSubmit={submit} noValidate>
       <TextField
-        label="Workspace label"
-        description="Visible in the sidebar on this device."
+        label="Nom de l’espace de travail"
+        description="Affiché dans la barre latérale sur cet appareil."
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         maxLength={40}
         error={error}
       />
       <div className="dialog-actions">
-        <Button type="submit">Save label</Button>
+        <Button type="submit">Enregistrer</Button>
       </div>
     </form>
   );
@@ -75,7 +75,7 @@ function AdminSidebar({
   const current = adminPage(path);
   return (
     <>
-      <p className="shell-nav-heading">Workspace</p>
+      <p className="shell-nav-heading">Espace de travail</p>
       <p className="admin-workspace-name">{label}</p>
       <p className="shell-nav-heading">Administration</p>
       {adminPages.map((link) => (
@@ -89,7 +89,7 @@ function AdminSidebar({
       ))}
       <SidebarItem
         icon="settings"
-        label="Workspace settings"
+        label="Paramètres de l’espace de travail"
         onClick={onSettings}
         aria-keyshortcuts="S"
       />
@@ -117,8 +117,8 @@ export function AdminShell({
     const previous = storeWorkspaceLabel(value);
     setSettingsOpen(false);
     notify({
-      message: "Workspace label saved on this device",
-      action: { label: "Undo", onAction: () => storeWorkspaceLabel(previous) },
+      message: "Nom de l’espace de travail enregistré sur cet appareil",
+      action: { label: "Annuler", onAction: () => storeWorkspaceLabel(previous) },
     });
   }
   const page = product === "admin" ? adminPage(path) : undefined;
@@ -138,8 +138,9 @@ export function AdminShell({
       </AppShell>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent
-          title="Workspace settings"
-          description="Choose a label for this browser. It is stored locally."
+          title="Paramètres de l’espace de travail"
+          description="Choisissez un nom pour ce navigateur. Il est enregistré localement."
+          closeLabel="Fermer"
         >
           <WorkspaceLabelForm label={label} onSave={saveLabel} />
         </DialogContent>
@@ -152,9 +153,9 @@ export function AdminShell({
 function SessionProblem({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="session-problem" role="alert">
-      <p>Could not check your session. Account controls are unavailable.</p>
+      <p>Impossible de vérifier votre session. Les réglages du compte sont indisponibles.</p>
       <Button variant="secondary" size="small" onClick={onRetry}>
-        Try again
+        Réessayer
       </Button>
     </div>
   );

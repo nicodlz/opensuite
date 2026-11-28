@@ -26,17 +26,22 @@ export function initialFocus(content: HTMLElement): HTMLElement | null {
 export function DialogContent({
   title,
   description,
+  closeLabel = "Close dialog",
+  className,
   children,
 }: {
   title: string;
   description: string;
+  /** Accessible name of the close button, for pages in another language. */
+  closeLabel?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="dialog-overlay" />
       <DialogPrimitive.Content
-        className="dialog-content"
+        className={className ? `dialog-content ${className}` : "dialog-content"}
         onOpenAutoFocus={(event) => {
           if (!(event.currentTarget instanceof HTMLElement)) return;
           event.preventDefault();
@@ -53,7 +58,7 @@ export function DialogContent({
             </DialogPrimitive.Description>
           </div>
           <DialogPrimitive.Close asChild>
-            <Button variant="ghost" size="small" aria-label="Close dialog">
+            <Button variant="ghost" size="small" aria-label={closeLabel}>
               ✕
             </Button>
           </DialogPrimitive.Close>

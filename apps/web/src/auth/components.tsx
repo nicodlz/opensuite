@@ -34,8 +34,11 @@ import {
 // Vite injects the stylesheet.
 // oxlint-disable-next-line import/no-unassigned-import
 import "./auth.css";
+// oxlint-disable-next-line import/no-unassigned-import
+import "../ui/mono.css";
 
 const sessionKey = ["auth", "session"];
+const keyAdded = "Clé de sécurité ajoutée.";
 const sessionQuery = {
   queryKey: sessionKey,
   queryFn: () => auth.session(),
@@ -76,19 +79,19 @@ export function Protected({ children }: { children: ReactNode }) {
   if (session.isPending)
     return (
       <main className="auth-loading">
-        <output>Checking your session…</output>
+        <output>Vérification de votre session…</output>
       </main>
     );
   if (session.isError)
     return (
       <main className="auth-loading" role="alert">
-        Could not check your session.{" "}
+        Impossible de vérifier votre session.{" "}
         <Button
           onClick={() => {
             void session.refetch();
           }}
         >
-          Try again
+          Réessayer
         </Button>
       </main>
     );
@@ -135,7 +138,7 @@ export function LoginPage() {
   async function completeSignIn() {
     const session = await auth.session();
     if (session === null)
-      throw new Error("Could not establish a session. Please sign in again.");
+      throw new Error("Impossible d’ouvrir une session. Reconnectez-vous.");
     client.setQueryData(sessionKey, session);
     const pending = sessionStorage.getItem(returnKey);
     sessionStorage.removeItem(returnKey);
@@ -188,23 +191,23 @@ export function LoginPage() {
   if (here.split && here.host !== "mail")
     return (
       <main className="auth-loading">
-        <output>Redirecting to sign-in…</output>
+        <output>Redirection vers la connexion…</output>
       </main>
     );
   return (
-    <main className="auth-page">
+    <main className="auth-page esuno-mono">
       <div className="auth-card">
         <div className="brand">
           <img className="brand-mark" src="/mark.svg" alt="" />
           Esuno
         </div>
-        <h1>{challenge ? "Verify your identity" : "Sign in"}</h1>
+        <h1>{challenge ? "Vérifiez votre identité" : "Connexion"}</h1>
         <p>
           {expired
-            ? "Your session expired. Sign in again to continue."
+            ? "Votre session a expiré. Reconnectez-vous pour continuer."
             : challenge
               ? challengeHint(methods, backup, methodsError)
-              : "Welcome back to your workspace."}
+              : "Content de vous revoir."}
         </p>
         <form
           onSubmit={(event) => {
@@ -249,7 +252,7 @@ export function LoginPage() {
                 void loadMethods();
               }}
             >
-              Retry loading verification methods
+              Recharger les méthodes de vérification
             </button>
           )}
           {challenge && (
@@ -275,12 +278,12 @@ export function LoginPage() {
                   .catch((failure: unknown) => setError(errorMessage(failure)));
               }}
             >
-              Sign in with a different account
+              Se connecter avec un autre compte
             </button>
           )}
           {(!challenge || methods.totp || methods.backup) && (
             <Button type="submit" disabled={busy}>
-              {busy ? "Please wait…" : challenge ? "Verify" : "Sign in"}
+              {busy ? "Patientez…" : challenge ? "Vérifier" : "Se connecter"}
             </Button>
           )}
         </form>
@@ -328,13 +331,13 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
       if (id) {
         await auth.removeKey(id, password);
         if (generation.current !== requestGeneration) return;
-        setNotice("Security key removed.");
+        setNotice("Clé de sécurité retirée.");
       } else {
         const codes = await auth.addKey(password, keyName);
         if (generation.current !== requestGeneration) return;
         if (codes.length) setNewBackupCodes(codes);
         setKeyName("");
-        setNotice("Security key added.");
+        setNotice(keyAdded);
       }
       setPassword("");
       await refreshFactors();
@@ -382,7 +385,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
         if (generation.current !== requestGeneration) return;
         setCode("");
         setNotice(
-          "Two-factor authentication enabled. Save your backup codes before closing.",
+          "Validation en deux étapes activée. Enregistrez vos codes de secours avant de fermer.",
         );
         await refreshFactors();
       }
@@ -391,7 +394,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
         if (generation.current !== requestGeneration) return;
         setPassword("");
         setEnrollment(null);
-        setNotice("Authenticator app disabled.");
+        setNotice("Application d’authentification désactivée.");
         await refreshFactors();
       }
       if (action === "regenerate") {
@@ -415,7 +418,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
             variant="ghost"
             size="small"
             className="shell-avatar-button"
-            aria-label="Account menu"
+            aria-label="Menu du compte"
           >
             <span className="avatar" aria-hidden="true">
               {(session.data?.user.email ?? "?").charAt(0).toUpperCase()}
@@ -438,7 +441,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
               setNotice("");
             }}
           >
-            Account security
+            Sécurité du compte
           </DropdownItem>
           {children && (
             <>
@@ -453,7 +456,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
               void signOut();
             }}
           >
-            Sign out
+            Se déconnecter
           </DropdownItem>
         </DropdownContent>
       </DropdownMenu>
@@ -475,19 +478,20 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
         }}
       >
         <DialogContent
-          title="Account security"
-          description="Two-factor authentication is optional. Manage your authenticator and backup codes."
+          title="Sécurité du compte"
+          description="La validation en deux étapes est facultative. Gérez votre application d’authentification et vos codes de secours."
+          closeLabel="Fermer"
         >
           <div className="auth-form">
             {factors.isError && (
               <p role="alert">
-                Could not load account security. Close and reopen this panel to
-                try again.
+                Impossible de charger la sécurité du compte. Fermez puis rouvrez ce
+                panneau pour réessayer.
               </p>
             )}
             {enrollment ? (
               <>
-                <p>Scan this QR code with your authenticator app:</p>
+                <p>Scannez ce code QR avec votre application d’authentification :</p>
                 <QRCodeSVG
                   value={enrollment.totpURI}
                   size={192}
@@ -495,22 +499,22 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                   bgColor="#FFFFFF"
                   // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
                   role="img"
-                  aria-label="Authenticator setup QR code"
+                  aria-label="Code QR de configuration de l’authentification"
                 />
-                <p>Or enter this secret manually:</p>
+                <p>Ou saisissez cette clé manuellement :</p>
                 <code className="auth-secret">
                   {new URL(enrollment.totpURI).searchParams.get("secret")}
                 </code>
                 {enrollment.backupCodes.length > 0 ? (
                   <>
-                    <p>Save these backup codes somewhere safe:</p>
+                    <p>Conservez ces codes de secours en lieu sûr :</p>
                     <BackupCodes codes={enrollment.backupCodes} />
                   </>
                 ) : null}
                 {!factors.data?.totp ? (
                   <>
                     <TextField
-                      label="Authenticator code"
+                      label="Code d’authentification"
                       value={code}
                       onChange={(event) => setCode(event.target.value)}
                       autoComplete="one-time-code"
@@ -522,22 +526,22 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                         void security("verify");
                       }}
                     >
-                      Confirm setup
+                      Confirmer la configuration
                     </Button>
                   </>
                 ) : (
-                  <Button onClick={() => setEnrollment(null)}>Done</Button>
+                  <Button onClick={() => setEnrollment(null)}>Terminé</Button>
                 )}
               </>
             ) : newBackupCodes ? (
               <>
                 <p>
-                  Save these new backup codes somewhere safe.{" "}
-                  {notice !== "Security key added." &&
-                    "Your previous codes no longer work."}
+                  Conservez ces nouveaux codes de secours en lieu sûr.{" "}
+                  {notice !== keyAdded &&
+                    "Vos anciens codes ne fonctionnent plus."}
                 </p>
                 <BackupCodes codes={newBackupCodes} />
-                <Button onClick={() => setNewBackupCodes(null)}>Done</Button>
+                <Button onClick={() => setNewBackupCodes(null)}>Terminé</Button>
               </>
             ) : (
               <>
@@ -548,10 +552,10 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                     : {})}
                 />
                 <TextField
-                  label="Current password"
+                  label="Mot de passe actuel"
                   type="password"
                   autoComplete="current-password"
-                  description="Enter your current password to change the settings below."
+                  description="Saisissez votre mot de passe actuel pour modifier les réglages ci-dessous."
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -562,17 +566,17 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                   }}
                 >
                   {factors.data?.totp
-                    ? "Disable authenticator app"
-                    : "Set up two-factor authentication"}
+                    ? "Désactiver l’application d’authentification"
+                    : "Configurer la validation en deux étapes"}
                 </Button>
-                <p>Security keys</p>
+                <p>Clés de sécurité</p>
                 {factors.data?.keys.map((key) => (
                   <div key={key.id}>
                     <p>
-                      {key.name} — Added{" "}
-                      {new Date(key.createdAt).toLocaleDateString()}
+                      {key.name} : ajoutée le{" "}
+                      {new Date(key.createdAt).toLocaleDateString("fr-FR")}
                       {key.lastUsedAt
-                        ? `; last used ${new Date(key.lastUsedAt).toLocaleDateString()}`
+                        ? ` ; dernière utilisation le ${new Date(key.lastUsedAt).toLocaleDateString("fr-FR")}`
                         : ""}
                     </p>
                     <Button
@@ -581,21 +585,21 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                         void manageKey(key.id);
                       }}
                     >
-                      Remove {key.name}
+                      Retirer {key.name}
                     </Button>
                   </div>
                 ))}
                 {!hasWebAuthn() && (
-                  <p>Security keys are not supported by this browser.</p>
+                  <p>Ce navigateur ne prend pas en charge les clés de sécurité.</p>
                 )}
                 {activeLayout().split && activeLayout().host !== "mail" ? (
                   <a href={hubHref(activeLayout(), "/mail?security=1")}>
-                    Add security key on the sign-in address
+                    Ajouter une clé de sécurité sur l’adresse de connexion
                   </a>
                 ) : (
                   <>
                     <TextField
-                      label="Security key name"
+                      label="Nom de la clé de sécurité"
                       value={keyName}
                       onChange={(event) => setKeyName(event.target.value)}
                     />
@@ -611,7 +615,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                         void manageKey();
                       }}
                     >
-                      Add security key
+                      Ajouter une clé de sécurité
                     </Button>
                   </>
                 )}
@@ -622,7 +626,7 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
                       void security("regenerate");
                     }}
                   >
-                    Regenerate backup codes
+                    Générer de nouveaux codes de secours
                   </Button>
                 )}
               </>

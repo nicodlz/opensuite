@@ -19,11 +19,11 @@ export function MailWithExport() {
       <MailPage />
       {sidebar &&
         createPortal(
-          <nav aria-label="Data export">
+          <nav aria-label="Exportation des données">
             <SidebarLink
               to="/settings/export"
               icon="download"
-              label="Export data"
+              label="Exporter mes données"
             />
           </nav>,
           sidebar,

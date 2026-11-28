@@ -120,14 +120,14 @@ export function HandoffPage() {
   }, [allowed, session.isSuccess, session.data, target, state]);
   if (!allowed || failed || session.isError)
     return (
-      <HandoffMessage title="Could not continue">
-        <p>This sign-in link is not valid. Open the application again.</p>
+      <HandoffMessage title="Impossible de continuer">
+        <p>Ce lien de connexion n’est pas valide. Rouvrez l’application.</p>
         <Button asChild>
-          <a href="/">Go to Mail</a>
+          <a href="/">Aller à Mail</a>
         </Button>
       </HandoffMessage>
     );
-  return <HandoffMessage title="Signing you in…" />;
+  return <HandoffMessage title="Connexion en cours…" />;
 }
 
 const Pending = z.object({
@@ -176,10 +176,10 @@ export function CallbackPage() {
   }, [client, link]);
   if (error)
     return (
-      <HandoffMessage title="Sign-in link expired">
-        <p>The link was already used or has expired.</p>
-        <Button onClick={() => startHandoff()}>Try again</Button>
+      <HandoffMessage title="Lien de connexion expiré">
+        <p>Ce lien a déjà été utilisé ou a expiré.</p>
+        <Button onClick={() => startHandoff()}>Réessayer</Button>
       </HandoffMessage>
     );
-  return <HandoffMessage title="Signing you in…" />;
+  return <HandoffMessage title="Connexion en cours…" />;
 }

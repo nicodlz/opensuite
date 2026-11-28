@@ -2,26 +2,26 @@ import { ORPCError } from "@orpc/client";
 import type { BillingInterval, BillingOverview } from "@opensuite/contracts";
 
 function money(cents: number) {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency: "EUR",
   }).format(cents / 100);
 }
 export function price(amount: number, interval: BillingInterval) {
   return interval === "year"
-    ? `${money(amount / 12)}/month, billed ${money(amount)} per year`
-    : `${money(amount)}/month`;
+    ? `${money(amount / 12)}/mois, facturé ${money(amount)} par an`
+    : `${money(amount)}/mois`;
 }
 export function bytes(value: number) {
-  if (value < 1000) return `${value} B`;
-  const units = ["KB", "MB", "GB", "TB"];
+  if (value < 1000) return `${value}\u00a0o`;
+  const units = ["Ko", "Mo", "Go", "To"];
   let amount = value / 1000;
   let index = 0;
   while (amount >= 1000 && index < units.length - 1) {
     amount /= 1000;
     index++;
   }
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(amount)} ${units[index]}`;
+  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(amount)}\u00a0${units[index]}`;
 }
 export function usageState(storage: BillingOverview["storage"]) {
   if (
@@ -42,28 +42,28 @@ export function usageState(storage: BillingOverview["storage"]) {
 export function statusText(status: string) {
   switch (status) {
     case "active":
-      return "Active";
+      return "Actif";
     case "trialing":
-      return "Trial active";
+      return "Période d’essai en cours";
     case "past_due":
-      return "Payment issue — update your payment method to keep your plan active.";
+      return "Problème de paiement : mettez à jour votre moyen de paiement pour conserver votre forfait.";
     case "unpaid":
     case "canceled":
     case "expired":
     case "incomplete_expired":
-      return "Subscription ended or unpaid — your account is read-only. Update billing to restore access.";
+      return "Abonnement terminé ou impayé : votre compte est en lecture seule. Mettez à jour la facturation pour rétablir l’accès.";
     case "incomplete":
-      return "Payment pending — complete your payment to activate your plan.";
+      return "Paiement en attente : finalisez votre paiement pour activer votre forfait.";
     case "paused":
-      return "Subscription paused — update billing to restore access.";
+      return "Abonnement suspendu : mettez à jour la facturation pour rétablir l’accès.";
     default:
-      return "Subscription status unavailable — manage billing for details.";
+      return "État de l’abonnement indisponible : consultez la facturation pour en savoir plus.";
   }
 }
 /** Heading of the page reached after checkout. */
 export function welcomeTitle(email: string, validLink: boolean) {
-  if (email) return "Your account is ready";
-  return validLink ? "Welcome to Esuno" : "This link is not valid";
+  if (email) return "Votre compte est prêt";
+  return validLink ? "Bienvenue sur Esuno" : "Ce lien n’est pas valide";
 }
 /**
  * How urgent a subscription status is: "ok" needs nothing, "payment" asks
@@ -86,14 +86,14 @@ export function billingError(error: unknown) {
   if (error instanceof ORPCError) {
     switch (error.code) {
       case "BILLING_DISABLED":
-        return "Billing is not enabled here. You can self-host Esuno instead.";
+        return "La facturation n’est pas activée ici. Vous pouvez auto-héberger Esuno.";
       case "CONFLICT":
-        return "This billing request conflicts with your current subscription. Refresh and try again, or manage billing.";
+        return "Cette demande entre en conflit avec votre abonnement actuel. Actualisez puis réessayez, ou gérez la facturation.";
       case "SERVICE_UNAVAILABLE":
-        return "Billing is temporarily unavailable. Please try again later.";
+        return "La facturation est momentanément indisponible. Réessayez plus tard.";
       case "TOO_MANY_REQUESTS":
-        return "Too many requests. Please wait a moment and try again.";
+        return "Trop de requêtes. Patientez un instant, puis réessayez.";
     }
   }
-  return "We could not complete your billing request. Please try again.";
+  return "Votre demande de facturation n’a pas pu aboutir. Réessayez.";
 }

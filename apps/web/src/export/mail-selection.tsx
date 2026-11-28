@@ -2,6 +2,8 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import type { Mailbox, Message, ThreadSummary } from "@opensuite/contracts";
 import { accountId, mailClient } from "../mail/client.ts";
+import { Button } from "../ui/button.tsx";
+import { Glyph } from "../ui/glyphs.tsx";
 
 type Props = {
   busy: boolean;
@@ -20,7 +22,7 @@ function useMailboxes(setNotice: Props["setNotice"]) {
         setMailbox(result.mailboxes[0]?.id ?? "");
         return undefined;
       })
-      .catch(() => setNotice("Could not load mailboxes."));
+      .catch(() => setNotice("Impossible de charger les dossiers."));
   }, [setNotice]);
   return { mailboxes, mailbox, setMailbox };
 }
@@ -40,7 +42,7 @@ function useConversations(mailbox: string, setNotice: Props["setNotice"]) {
         return undefined;
       })
       .catch(() => {
-        if (current) setNotice("Could not load messages.");
+        if (current) setNotice("Impossible de charger les messages.");
       });
     return () => {
       current = false;
@@ -76,7 +78,7 @@ function useMessages(props: Props) {
     try {
       setMessages((await mailClient.thread({ accountId, threadId })).messages);
     } catch {
-      props.setNotice("Could not load the conversation.");
+      props.setNotice("Impossible de charger la conversation.");
     } finally {
       props.setBusy(false);
     }
@@ -87,7 +89,7 @@ function useMessages(props: Props) {
       if (previous.some((item) => item.id === id))
         return previous.filter((item) => item.id !== id);
       if (!message || previous.length >= 100) return previous;
-      return [...previous, { id, label: message.subject || "(No subject)" }];
+      return [...previous, { id, label: message.subject || "(Sans objet)" }];
     });
   };
   return {
@@ -109,17 +111,25 @@ function MessageOptions({
   toggle: (id: string) => void;
 }) {
   return (
-    <fieldset>
-      <legend>Messages in conversation</legend>
+    <fieldset className="export-messages">
+      <legend>Messages de la conversation</legend>
+      {messages.length === 0 && (
+        <p className="settings-muted">Ouvrez une conversation pour choisir ses messages.</p>
+      )}
       {messages.map((message) => (
-        <label key={message.id} style={{ display: "block" }}>
+        <label key={message.id} className="settings-check">
           <input
             type="checkbox"
             checked={selected.includes(message.id)}
             disabled={!selected.includes(message.id) && selected.length >= 100}
             onChange={() => toggle(message.id)}
           />{" "}
-          {message.subject || "(No subject)"} — {message.sentAt}
+          <span>
+            {message.subject || "(Sans objet)"}{" "}
+            <small className="settings-muted">
+              {new Date(message.sentAt).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })}
+            </small>
+          </span>
         </label>
       ))}
     </fieldset>
@@ -135,23 +145,22 @@ function MailDownloadButtons({
   onExport: Props["onExport"];
 }) {
   return (
-    <>
-      <p>{selected.length} selected</p>
-      <button
-        type="button"
+    <div className="settings-row export-buttons">
+      <p className="settings-muted">{selected.length} message(s) sélectionné(s) sur 100 au maximum</p>
+      <Button
+        variant="secondary"
         disabled={busy || selected.length !== 1}
         onClick={() => onExport("eml", selected)}
       >
-        Download EML
-      </button>{" "}
-      <button
-        type="button"
+        Télécharger (.eml)
+      </Button>
+      <Button
         disabled={busy || selected.length < 1 || selected.length > 100}
         onClick={() => onExport("mbox", selected)}
       >
-        Download mbox
-      </button>
-    </>
+        Télécharger (.mbox)
+      </Button>
+    </div>
   );
 }
 function SelectedMessages({
@@ -164,17 +173,18 @@ function SelectedMessages({
   toggle: (id: string) => void;
 }) {
   return (
-    <ul aria-label="Selected messages">
+    <ul aria-label="Messages sélectionnés" className="export-chips">
       {items.map((item) => (
         <li key={item.id}>
-          {item.label}{" "}
+          <span>{item.label}</span>
           <button
             type="button"
+            className="mono-icon-button"
             disabled={busy}
-            aria-label={`Remove ${item.label} from export`}
+            aria-label={`Retirer « ${item.label} » de l’exportation`}
             onClick={() => toggle(item.id)}
           >
-            Remove
+            <Glyph name="close" size={16} />
           </button>
         </li>
       ))}
@@ -222,21 +232,28 @@ export function MailSelection(props: Props) {
       await conversations.more();
       messages.clear();
     } catch {
-      props.setNotice("Could not load more conversations.");
+      props.setNotice("Impossible de charger d’autres conversations.");
     } finally {
       props.setBusy(false);
     }
   }
   return (
-    <section aria-labelledby="mail-export-heading">
-      <h2 id="mail-export-heading">Mail</h2>
-      <p>
-        Choose messages to export. Up to 100 messages and 20 MB per export; each
-        message is limited to 10 MB.
-      </p>
-      <label>
-        Mailbox{" "}
+    <section className="settings-card export-mail" aria-labelledby="mail-export-heading">
+      <div className="export-card">
+        <span className="export-icon">
+          <Glyph name="mail" />
+        </span>
+        <div>
+          <h2 id="mail-export-heading">E-mails</h2>
+          <p className="settings-muted">
+            Choisissez les messages à exporter : 100 messages et 20 Mo au maximum par exportation, 10 Mo par message. Un seul message s’exporte en .eml ; plusieurs, en .mbox.
+          </p>
+        </div>
+      </div>
+      <label className="field export-mailbox">
+        <span className="field-label">Dossier</span>
         <select
+          className="field-input"
           disabled={props.busy}
           value={folders.mailbox}
           onChange={(event) => {
@@ -252,33 +269,36 @@ export function MailSelection(props: Props) {
           ))}
         </select>
       </label>
-      <p>
-        Open a conversation to select messages. Use Next conversations to browse
-        older mail.
-      </p>
-      <ul>
-        {conversations.threads.map((thread) => (
-          <li key={thread.id}>
-            <button
-              type="button"
-              disabled={props.busy}
-              onClick={() => void messages.open(thread.id)}
-            >
-              {thread.subject || "(No subject)"}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {conversations.nextCursor && (
-        <button type="button" disabled={props.busy} onClick={() => void more()}>
-          Next conversations
-        </button>
-      )}
-      <MailChoices
-        messages={messages}
-        busy={props.busy}
-        onExport={props.onExport}
-      />
+      <div className="export-columns">
+        <div>
+          <h3>Conversations</h3>
+          <ul className="export-threads">
+            {conversations.threads.map((thread) => (
+              <li key={thread.id}>
+                <button
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => void messages.open(thread.id)}
+                >
+                  {thread.subject || "(Sans objet)"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {conversations.nextCursor && (
+            <Button variant="ghost" size="small" disabled={props.busy} onClick={() => void more()}>
+              Conversations suivantes
+            </Button>
+          )}
+        </div>
+        <div>
+          <MailChoices
+            messages={messages}
+            busy={props.busy}
+            onExport={props.onExport}
+          />
+        </div>
+      </div>
     </section>
   );
 }

@@ -28,7 +28,6 @@ import { activeLayout, redirectFor, rewriteFor } from "./origins.ts";
 import { ExportPage, MailWithExport } from "./export/mail-entry.tsx";
 import { BillingSettings } from "./billing/settings.tsx";
 import { SubscribePage, WelcomePage } from "./billing/public.tsx";
-import { ProductPlaceholder } from "./shell/admin-pages.tsx";
 import { AdminShell, StatusScreen } from "./shell/admin-shell.tsx";
 import { PageLoading } from "./shell/app-shell.tsx";
 import { prepareNativeShell } from "./shell/native.ts";
@@ -38,6 +37,12 @@ import {
 } from "./mail/recipients.ts";
 import { useDocumentTitle } from "./ui/document-title.ts";
 import { ToastProvider } from "./ui/toast.tsx";
+import { parseDriveSearch } from "./drive/location.ts";
+import { parseContactsSearch } from "./contacts/location.ts";
+import {
+  ContactsClientProvider,
+  liveContactsClient,
+} from "./contacts/clients.tsx";
 
 // The bootstrap has already resolved the origin and selected app metadata.
 const layout = activeLayout();
@@ -100,6 +105,16 @@ const recipientSuggest = import.meta.env.DEV
 const migrationClients = import.meta.env.DEV
   ? (await import("./dev-data/migration.ts")).fakeMigrationClients
   : liveMigrationClients();
+const ContactsPage = lazy(() =>
+  import("./contacts/contacts-page.tsx").then((module) => ({
+    default: module.ContactsPage,
+  })),
+);
+// The development server uses a synthetic address book; production builds
+// never include it.
+const contactsClient = import.meta.env.DEV
+  ? (await import("./dev-data/contacts.ts")).fakeContactsClient
+  : liveContactsClient();
 const DomainsPage = lazy(() =>
   import("./domains/domains-page.tsx").then((module) => ({
     default: module.DomainsPage,
@@ -183,7 +198,9 @@ const exportRoute = createRoute({
   component: () => (
     <Protected>
       <Lazy>
-        <ExportPage />
+        <ContactsClientProvider value={contactsClient}>
+          <ExportPage />
+        </ContactsClientProvider>
       </Lazy>
     </Protected>
   ),
@@ -274,17 +291,21 @@ const calendarRoute = createRoute({
 const contactsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/contacts",
+  validateSearch: parseContactsSearch,
   component: () => (
     <Protected>
-      <AdminShell product="contacts">
-        <ProductPlaceholder name="Contacts" />
-      </AdminShell>
+      <Lazy>
+        <ContactsClientProvider value={contactsClient}>
+          <ContactsPage />
+        </ContactsClientProvider>
+      </Lazy>
     </Protected>
   ),
 });
 const driveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/drive",
+  validateSearch: parseDriveSearch,
   component: () => (
     <Protected>
       <Lazy>

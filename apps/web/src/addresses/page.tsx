@@ -2,8 +2,7 @@ import * as React from "react";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ORPCError } from "@orpc/client";
-import { AppShell } from "../shell/app-shell.tsx";
-import { SettingsNav } from "../shell/settings-nav.tsx";
+import { SettingsFrame } from "../shell/settings-frame.tsx";
 import { Button } from "../ui/button.tsx";
 import { TextField } from "../ui/text-field.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
@@ -13,17 +12,18 @@ import "../aliases/aliases.css";
 // oxlint-disable-next-line import/no-unassigned-import
 import "../vault/vault.css";
 
+const limitReached = "Nombre maximal d’adresses atteint.";
 function errorText(error: unknown) {
   if (error instanceof ORPCError) {
-    if (error.code === "CONFLICT") return "This address is already taken.";
-    if (error.code === "RESERVED") return "This address name is reserved.";
-    if (error.code === "ADDRESS_LIMIT_REACHED") return "Address limit reached.";
+    if (error.code === "CONFLICT") return "Cette adresse est déjà utilisée.";
+    if (error.code === "RESERVED") return "Ce nom d’adresse est réservé.";
+    if (error.code === "ADDRESS_LIMIT_REACHED") return limitReached;
     if (error.code === "BAD_REQUEST")
-      return "Check the address name and domain.";
+      return "Vérifiez le nom de l’adresse et le domaine.";
     if (error.code === "TOO_MANY_REQUESTS")
-      return "Too many requests. Try again later.";
+      return "Trop de requêtes. Réessayez plus tard.";
   }
-  return "Could not update addresses. Please try again.";
+  return "Impossible de modifier les adresses. Réessayez.";
 }
 export function AddressesPage() {
   const cache = useQueryClient();
@@ -72,7 +72,7 @@ export function AddressesPage() {
           localPart: part,
           domainId: domainId || domains.data?.[0]?.id || "",
         }),
-      "Address added.",
+      "Adresse ajoutée.",
     ).then((success) => {
       if (success) setPart("");
       return undefined;
@@ -80,45 +80,34 @@ export function AddressesPage() {
   }
   const data = list.data;
   return (
-    <AppShell
-      product="mail"
-      sidebar={<SettingsNav current="/settings/addresses" />}
+    <SettingsFrame
+      current="/settings/addresses"
+      title="Adresses"
+      subtitle="Recevez des e-mails et connectez-vous avec n’importe laquelle de vos adresses."
     >
-      <div className="content-wrap vault-content">
-        <div className="page-breadcrumb">
-          WORKSPACE <span>/</span> SETTINGS
-        </div>
-        <div className="page-header">
-          <div>
-            <p className="eyebrow">WORKSPACE SETTINGS</p>
-            <h1>Addresses</h1>
-            <p className="page-subtitle">
-              Receive mail and sign in with any of your mailbox addresses.
-            </p>
-          </div>
-        </div>
+      <div className="vault-content">
         {notice && <output className="alias-notice">{notice}</output>}
         {error && (
           <p className="field-error" role="alert">
             {error}{" "}
-            {error === "Address limit reached." && (
-              <a href="/settings/billing">Plan settings</a>
+            {error === limitReached && (
+              <a href="/settings/billing">Forfait et stockage</a>
             )}
           </p>
         )}
         {(list.isError || domains.isError) && (
           <p role="alert">
-            Could not load addresses or domains. Please refresh and try again.
+            Impossible de charger les adresses ou les domaines. Actualisez la page, puis réessayez.
           </p>
         )}
         <section className="vault-card">
-          <h2>Your addresses</h2>
+          <h2>Vos adresses</h2>
           {!data ? (
-            <p>Loading addresses…</p>
+            <p>Chargement des adresses…</p>
           ) : (
             <>
               <p aria-live="polite">
-                {data.addresses.length} of {data.limit ?? "unlimited"} used
+                {data.addresses.length} sur {data.limit ?? "illimité"} utilisées
               </p>
               <ul className="alias-list">
                 {data.addresses.map((item) => (
@@ -127,16 +116,16 @@ export function AddressesPage() {
                       <strong>{item.address}</strong>
                       <div className="alias-badges">
                         {item.primary && (
-                          <span className="status-badge">Primary</span>
+                          <span className="status-badge">Principale</span>
                         )}
                         <span className="status-badge">
                           {item.removing
-                            ? "Removing"
+                            ? "Suppression en cours"
                             : item.ready
-                              ? "Ready"
+                              ? "Active"
                               : item.pending
-                                ? "Pending"
-                                : "Unavailable"}
+                                ? "En préparation"
+                                : "Indisponible"}
                         </span>
                       </div>
                     </div>
@@ -147,7 +136,7 @@ export function AddressesPage() {
                         disabled={busy}
                         onClick={() => setDeleting(item)}
                       >
-                        Remove
+                        Retirer
                       </Button>
                     )}
                   </li>
@@ -157,25 +146,26 @@ export function AddressesPage() {
           )}
         </section>
         <section className="vault-card">
-          <h2>Add an address</h2>
-          <p>Choose a name and an available domain.</p>
+          <h2>Ajouter une adresse</h2>
+          <p className="settings-muted">Choisissez un nom et un domaine disponible.</p>
           <form className="alias-form" onSubmit={create}>
             <TextField
-              label="Address name"
+              label="Nom de l’adresse"
               value={part}
               onChange={(event) => setPart(event.target.value)}
               required
               maxLength={39}
             />
-            <label>
-              Domain
+            <label className="field">
+              <span className="field-label">Domaine</span>
               <select
+                className="field-input"
                 value={domainId || domains.data?.[0]?.id || ""}
                 onChange={(event) => setDomainId(event.target.value)}
                 required
               >
                 <option value="" disabled>
-                  Select a domain
+                  Choisir un domaine
                 </option>
                 {domains.data?.map((domain) => (
                   <option key={domain.id} value={domain.id}>
@@ -186,8 +176,8 @@ export function AddressesPage() {
             </label>
             {data?.remaining === 0 && (
               <p>
-                Address limit reached.{" "}
-                <a href="/settings/billing">Plan settings</a>
+                {limitReached}{" "}
+                <a href="/settings/billing">Forfait et stockage</a>
               </p>
             )}
             <div>
@@ -197,7 +187,7 @@ export function AddressesPage() {
                   busy || !domains.data?.length || data?.remaining === 0
                 }
               >
-                Add address
+                Ajouter l’adresse
               </Button>
             </div>
           </form>
@@ -209,8 +199,9 @@ export function AddressesPage() {
           }}
         >
           <DialogContent
-            title="Remove address?"
-            description="Mail sent to this address will stop arriving. Existing mail will not be deleted."
+            title="Retirer l’adresse ?"
+            description="Les e-mails envoyés à cette adresse ne seront plus reçus. Les messages existants ne sont pas supprimés."
+            closeLabel="Fermer"
           >
             <p className="alias-confirm-address">{deleting?.address}</p>
             <div className="dialog-actions">
@@ -219,7 +210,7 @@ export function AddressesPage() {
                 disabled={busy}
                 onClick={() => setDeleting(null)}
               >
-                Cancel
+                Annuler
               </Button>
               <Button
                 disabled={busy}
@@ -227,19 +218,19 @@ export function AddressesPage() {
                   if (deleting)
                     void run(
                       () => addressesClient.remove({ id: deleting.id }),
-                      "Address removed.",
+                      "Adresse retirée.",
                     ).then((success) => {
                       if (success) setDeleting(null);
                       return undefined;
                     });
                 }}
               >
-                Remove address
+                Retirer l’adresse
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       </div>
-    </AppShell>
+    </SettingsFrame>
   );
 }

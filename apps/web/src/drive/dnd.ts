@@ -73,10 +73,10 @@ export function checkMove(
 
 export function moveRefusal(reason: "empty" | "self" | "same-parent") {
   return reason === "self"
-    ? "A folder cannot be moved into itself or one of its subfolders."
+    ? "Un dossier ne peut pas être déplacé dans lui-même ni dans l’un de ses sous-dossiers."
     : reason === "same-parent"
-      ? "Already in this folder."
-      : "Nothing to move.";
+      ? "Déjà dans ce dossier."
+      : "Rien à déplacer.";
 }
 
 // Minimal shapes of the File and Directory Entries API, satisfied by the DOM types.

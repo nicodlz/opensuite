@@ -50,7 +50,7 @@ function useMailRequests(kind: "mail" | "direct", jobId: string) {
       service.abandon({ ...input, confirm: true, uncertainCount }),
     onSuccess: async () => {
       toast.notify({
-        message: "Import abandoned. Mail already delivered was not deleted.",
+        message: "Importation abandonnée. Les messages déjà livrés n’ont pas été supprimés.",
       });
       // Leave first, so the removed job is not requested again.
       await navigate({ to: "/settings/migration" });
@@ -83,17 +83,17 @@ function RemapForm({
       }}
     >
       <Select
-        label="New destination mailbox"
+        label="Nouveau dossier de destination"
         value={mailboxId}
         options={mailboxes.data ?? []}
         onChange={onMailbox}
       />
       <p className="field-description">
-        Earlier label mappings are not reapplied; remaining messages go only to
-        this mailbox.
+        Les libellés associés précédemment ne sont pas réappliqués ; les messages
+        restants vont uniquement dans ce dossier.
       </p>
       <Button type="submit" disabled={busy || !mailboxId}>
-        Resume with this mailbox
+        Reprendre avec ce dossier
       </Button>
     </form>
   );
@@ -131,14 +131,14 @@ function Recovery({ kind, report, requests, busy }: Props) {
     >
       {kind === "direct" && (
         <p className="migration-note">
-          If the connection keeps failing, check the server, the port and the
-          app password, and ask your administrator whether this server is
-          allowed for migration.
+          Si la connexion échoue encore, vérifiez le serveur, le port et le mot de
+          passe d’application, et demandez à votre administrateur si ce serveur
+          est autorisé pour la migration.
         </p>
       )}
       {kind === "direct" && (
         <TextField
-          label="New app password (only if the old one expired or was rejected)"
+          label="Nouveau mot de passe d’application (seulement si l’ancien a expiré ou a été refusé)"
           type="password"
           autoComplete="new-password"
           value={requests.password}
@@ -146,7 +146,7 @@ function Recovery({ kind, report, requests, busy }: Props) {
         />
       )}
       <Button type="submit" disabled={busy}>
-        Resume import
+        Reprendre l’importation
       </Button>
     </form>
   );
@@ -157,26 +157,26 @@ function StopButtons({ kind, report, requests, busy }: Props) {
     !report.cancelRequested &&
     ["queued", "running", "attention"].includes(report.status);
   const uncertain = report.abandonment?.uncertainCount ?? 0;
-  const messages = uncertain === 1 ? "message" : "messages";
+  const messages = uncertain === 1 ? "message incertain" : "messages incertains";
   return (
     <div className="migration-actions">
       {canCancel && (
         <ConfirmAction
-          label="Cancel import"
-          title="Cancel this import?"
-          description={`Messages already imported stay in your mailbox; the rest are not imported.${kind === "direct" ? " A stored app password is deleted." : ""}`}
-          confirmLabel="Cancel import"
+          label="Annuler l’importation"
+          title="Annuler cette importation ?"
+          description={`Les messages déjà importés restent dans votre messagerie ; le reste n’est pas importé.${kind === "direct" ? " Le mot de passe d’application conservé est supprimé." : ""}`}
+          confirmLabel="Annuler l’importation"
           disabled={busy}
           onConfirm={() => requests.act.mutate("cancel")}
         />
       )}
       {report.abandonment && (
         <ConfirmAction
-          label="Abandon import"
-          title="Abandon this import?"
+          label="Abandonner l’importation"
+          title="Abandonner cette importation ?"
           description={report.abandonment.warning}
-          acknowledge={`I checked my mailbox for the ${String(uncertain)} uncertain ${messages}.`}
-          confirmLabel="Abandon import"
+          acknowledge={`J’ai vérifié ma messagerie pour les ${String(uncertain)} ${messages}.`}
+          confirmLabel="Abandonner l’importation"
           disabled={busy}
           onConfirm={() => requests.abandon.mutate(uncertain)}
         />

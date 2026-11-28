@@ -45,47 +45,47 @@ export type ProblemContext =
   "load" | "start" | "preview" | "action" | "calendar";
 const shared: Record<Problem, string> = {
   offline:
-    "You’re offline. Migrations already running continue on the server; reconnect and try again.",
-  session: "Your session has ended. Sign in again to continue.",
-  denied: "You don’t have access to migrations for this account.",
-  missing: "This migration doesn’t exist or isn’t available to your account.",
+    "Vous êtes hors ligne. Les migrations déjà lancées continuent sur le serveur ; reconnectez-vous, puis réessayez.",
+  session: "Votre session a expiré. Reconnectez-vous pour continuer.",
+  denied: "Vous n’avez pas accès aux migrations de ce compte.",
+  missing: "Cette migration n’existe pas ou n’est pas accessible à votre compte.",
   target:
-    "The destination calendar no longer exists. Choose another calendar or cancel the import.",
+    "L’agenda de destination n’existe plus. Choisissez un autre agenda ou annulez l’importation.",
   conflict:
-    "This migration changed in the meantime. The latest state is shown.",
-  busy: "Too many requests. Wait a minute, then try again.",
-  invalid: "This action isn’t possible in the migration’s current state.",
+    "Cette migration a changé entre-temps. Son dernier état est affiché.",
+  busy: "Trop de requêtes. Patientez une minute, puis réessayez.",
+  invalid: "Cette action n’est pas possible dans l’état actuel de la migration.",
   tooLarge:
-    "This request is too large for the server. Choose fewer or smaller files.",
-  unavailable: "The migration service is unavailable. Try again later.",
-  unknown: "Something went wrong. Try again.",
+    "Cette demande est trop volumineuse pour le serveur. Choisissez moins de fichiers ou des fichiers plus petits.",
+  unavailable: "Le service de migration est indisponible. Réessayez plus tard.",
+  unknown: "Une erreur est survenue. Réessayez.",
 };
 const unconfirmed =
-  "Check your migrations before trying again: it may have been created.";
+  "Vérifiez vos migrations avant de réessayer : elle a peut-être été créée.";
 const specific: Record<ProblemContext, Partial<Record<Problem, string>>> = {
   load: {},
   action: {},
   start: {
-    offline: `You’re offline, so the start of this migration could not be confirmed. ${unconfirmed}`,
+    offline: `Vous êtes hors ligne : le lancement de cette migration n’a pas pu être confirmé. ${unconfirmed}`,
     conflict:
-      "Another import is already in progress. Wait for it to finish or cancel it first.",
+      "Une autre importation est déjà en cours. Attendez qu’elle se termine ou annulez-la d’abord.",
     invalid:
-      "The server refused these settings. Check the destination mailbox, the label mappings and the limits.",
-    unavailable: `The migration service is unavailable, so the start could not be confirmed. ${unconfirmed}`,
-    unknown: `The start of this migration could not be confirmed. ${unconfirmed}`,
+      "Le serveur a refusé ces réglages. Vérifiez le dossier de destination, les libellés associés et les limites.",
+    unavailable: `Le service de migration est indisponible : le lancement n’a pas pu être confirmé. ${unconfirmed}`,
+    unknown: `Le lancement de cette migration n’a pas pu être confirmé. ${unconfirmed}`,
   },
   preview: {
-    offline: `You’re offline, so the preview could not be confirmed. ${unconfirmed}`,
-    busy: "The server refused a new calendar preview: either several were requested within a minute, or the maximum number of calendar imports is already kept. Wait a minute, or remove finished calendar imports under Migration.",
+    offline: `Vous êtes hors ligne : l’aperçu n’a pas pu être confirmé. ${unconfirmed}`,
+    busy: "Le serveur a refusé un nouvel aperçu d’agenda : plusieurs ont été demandés en moins d’une minute, ou le nombre maximal d’importations d’agenda est atteint. Patientez une minute, ou supprimez des importations d’agenda terminées dans Migration.",
     invalid:
-      "The server refused these files. Check that they are valid ICS calendars within the limits.",
+      "Le serveur a refusé ces fichiers. Vérifiez qu’il s’agit d’agendas ICS valides et dans les limites.",
     tooLarge:
-      "These files are too large to preview together. Import them in smaller batches.",
-    unknown: `The preview could not be confirmed. ${unconfirmed}`,
+      "Ces fichiers sont trop volumineux pour un aperçu commun. Importez-les en plusieurs fois.",
+    unknown: `L’aperçu n’a pas pu être confirmé. ${unconfirmed}`,
   },
   calendar: {
     offline:
-      "You’re offline. This calendar import is paused; continue it once you’re back online.",
+      "Vous êtes hors ligne. Cette importation d’agenda est en pause ; reprenez-la une fois reconnecté.",
   },
 };
 export function problemMessage(problem: Problem, context: ProblemContext) {

@@ -20,12 +20,12 @@ import { networkMode, useMigrationKey } from "./queries.ts";
 import { ReviewStep } from "./wizard-review.tsx";
 import { DestinationStep, DetailsStep, SourceStep } from "./wizard-steps.tsx";
 
-const steps = ["Source", "Details", "Destination", "Review"];
+const steps = ["Source", "Détails", "Destination", "Vérification"];
 const headings = [
-  "Choose a source",
-  "Source details",
-  "Choose the destination",
-  "Review and confirm",
+  "Choisir une source",
+  "Détails de la source",
+  "Choisir la destination",
+  "Vérifier et confirmer",
 ];
 
 /** Creates the import described by a reviewed draft. */
@@ -37,7 +37,7 @@ async function startImport(
   const mapping = draftLabels(draft);
   const labels = "labels" in mapping ? mapping.labels : {};
   if (draft.source === "calendar") {
-    if (!preview) throw new Error("The preview is missing.");
+    if (!preview) throw new Error("L’aperçu est introuvable.");
     const job = await clients.calendar.confirm({ jobId: preview.id });
     requestAutoStart(job.id);
     return { kind: "calendar", jobId: job.id };
@@ -45,7 +45,7 @@ async function startImport(
   if (draft.source === "archive") {
     const archive = draft.archive;
     const check = archive ? checkArchive(archive.name, archive.size) : null;
-    if (!archive || !check?.ok) throw new Error("The archive is missing.");
+    if (!archive || !check?.ok) throw new Error("L’archive est introuvable.");
     const report = await clients.mail.create({
       accountId,
       format: check.format,
@@ -187,7 +187,7 @@ function useWizard() {
 
 function StepList({ step }: { step: number }) {
   return (
-    <ol className="migration-steps" aria-label="Steps">
+    <ol className="migration-steps" aria-label="Étapes">
       {steps.map((title, index) => (
         <li
           key={title}
@@ -213,17 +213,17 @@ function StartProblem({
   return (
     <>
       <ProblemNotice error={error} context={context} />
-      <Link to="/settings/migration">Check your migrations</Link>
+      <Link to="/settings/migration">Vérifier vos migrations</Link>
     </>
   );
 }
 
 function submitLabel(step: number, draft: Draft, busy: boolean) {
-  if (busy) return "Working…";
-  if (step === 3) return "Start import";
+  if (busy) return "Traitement…";
+  if (step === 3) return "Lancer l’importation";
   return step === 2 && draft.source === "calendar"
-    ? "Preview import"
-    : "Continue";
+    ? "Aperçu de l’importation"
+    : "Continuer";
 }
 
 /** Optional assistant: source, details, destination, then a reviewed start. */
@@ -231,9 +231,9 @@ export function MigrationWizard() {
   const { draft, step, update, focusHeading, preview, ...wizard } = useWizard();
   return (
     <MigrationLayout
-      title="New migration"
-      heading="Start a migration"
-      subtitle="Choose a source, then check the destination and the limits. Nothing is imported until you confirm."
+      title="Nouvelle migration"
+      heading="Nouvelle migration"
+      subtitle="Choisissez une source, puis vérifiez la destination et les limites. Rien n’est importé avant votre confirmation."
     >
       <StepList step={step} />
       <form
@@ -242,7 +242,7 @@ export function MigrationWizard() {
         noValidate
         onSubmit={wizard.submit}
       >
-        <p className="eyebrow">STEP {step + 1} OF 4</p>
+        <p className="eyebrow">Étape {step + 1} sur 4</p>
         <h2 key={step} id="migration-step" tabIndex={-1} ref={focusHeading}>
           {headings[step]}
         </h2>
@@ -262,11 +262,11 @@ export function MigrationWizard() {
         <div className="migration-actions">
           {step > 0 ? (
             <Button type="button" variant="secondary" onClick={wizard.back}>
-              Back
+              Retour
             </Button>
           ) : (
             <Button asChild variant="secondary">
-              <Link to="/settings/migration">Cancel</Link>
+              <Link to="/settings/migration">Annuler</Link>
             </Button>
           )}
           <Button type="submit" disabled={wizard.busy}>

@@ -11,14 +11,14 @@ export function save(bytes: BlobPart, type: string, filename: string) {
 function errorMessage(status: number, format: "eml" | "mbox" | "ics") {
   if (status === 400)
     return format === "ics"
-      ? "The calendar exceeds an export limit. Use a CalDAV client to export it in smaller parts."
-      : "The export exceeds a limit or contains invalid data. Try a smaller selection.";
+      ? "L’agenda dépasse une limite d’exportation. Utilisez un client CalDAV pour l’exporter en plusieurs parties."
+      : "L’exportation dépasse une limite ou contient des données invalides. Essayez avec une sélection plus petite.";
   if (status === 409)
-    return "The calendar changed during export. Please try again.";
-  if (status === 403) return "Access to this account was denied.";
+    return "L’agenda a changé pendant l’exportation. Réessayez.";
+  if (status === 403) return "L’accès à ce compte a été refusé.";
   if (status === 429)
-    return "Too many export requests or another export is running. Please try again shortly.";
-  return "Export failed. Please try again.";
+    return "Trop de demandes, ou une autre exportation est en cours. Réessayez dans un instant.";
+  return "L’exportation a échoué. Réessayez.";
 }
 export async function downloadPortable(
   format: "eml" | "mbox" | "ics",
@@ -39,13 +39,8 @@ export async function downloadPortable(
     save(bytes, result.contentType, result.filename);
   }
   return [
-    `Exported ${String(result.exported)} item(s).`,
+    `${String(result.exported)} élément(s) exporté(s).`,
     ...result.warnings,
     ...result.failures.map((failure) => `${failure.id}: ${failure.reason}`),
   ].join(" ");
 }
-
-export const toggleId = (previous: string[], id: string) =>
-  previous.includes(id)
-    ? previous.filter((item) => item !== id)
-    : [...previous, id];

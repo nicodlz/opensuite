@@ -24,25 +24,38 @@ const make = (
   createdAt: now,
 });
 let items: DriveEntry[] = [
-  make("projects", "Projects", "folder", null),
+  make("projects", "Projets", "folder", null),
   make("photos", "Photos", "folder", null),
+  make("documents", "Documents", "folder", null),
   make(
     "welcome",
-    "Welcome to Drive.pdf",
+    "Bienvenue dans Drive.pdf",
     "file",
     null,
     143200,
     "application/pdf",
   ),
-  make("notes", "Ideas.txt", "file", "projects", 512, "text/plain"),
+  make("notes", "Idées.txt", "file", "projects", 512, "text/plain"),
+  make("plan", "Plan du projet.pdf", "file", "projects", 98200, "application/pdf"),
+  make("budget", "Budget 2026.csv", "file", "documents", 2048, "text/csv"),
+  make("minutes", "Compte rendu.md", "file", "documents", 1290, "text/markdown"),
+  make("beach", "Plage.png", "file", "photos", 182400, "image/png"),
+  make("mountain", "Montagne.png", "file", "photos", 201300, "image/png"),
+  make("city", "Ville la nuit.png", "file", "photos", 176900, "image/png"),
+  make("forest", "Forêt.png", "file", "photos", 190100, "image/png"),
   {
-    ...make("shared", "Shared roadmap.txt", "file", null, 1024, "text/plain"),
+    ...make("shared", "Feuille de route partagée.txt", "file", null, 1024, "text/plain"),
     ownerId: "colleague",
   },
 ];
+// Spread the sample over a few weeks so Recent and date filters mean something.
+items = items.map((entry, index) => ({
+  ...entry,
+  createdAt: new Date(Date.parse(now) - index * 3 * 86_400_000).toISOString(),
+}));
 // A small, valid one-page PDF so the viewer renders something real.
-function samplePdf() {
-  const text = "BT /F1 28 Tf 72 700 Td (Welcome to Drive) Tj ET";
+function samplePdf(title = "Bienvenue dans Drive") {
+  const text = `BT /F1 28 Tf 72 700 Td (${title}) Tj ET BT /F1 14 Tf 72 660 Td (Document de demonstration) Tj ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -63,10 +76,52 @@ function samplePdf() {
       "",
     )}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
+// Synthetic photos drawn once, so thumbnails and the viewer show pictures.
+function samplePhoto(seed: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 480;
+  const context = canvas.getContext("2d");
+  if (!context) return new Blob([], { type: "image/png" });
+  const palettes = [
+    ["#87ceeb", "#f4d03f", "#1a5276"],
+    ["#5d6d7e", "#d5dbdb", "#1c2833"],
+    ["#0b0c2a", "#f5b041", "#1b2631"],
+    ["#1e8449", "#a9dfbf", "#145a32"],
+  ];
+  const [sky = "#888", light = "#ccc", ground = "#222"] = palettes[seed % 4] ?? [];
+  const gradient = context.createLinearGradient(0, 0, 0, 480);
+  gradient.addColorStop(0, sky);
+  gradient.addColorStop(1, light);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 640, 480);
+  context.fillStyle = ground;
+  context.beginPath();
+  context.moveTo(0, 480);
+  for (let x = 0; x <= 640; x += 40)
+    context.lineTo(x, 300 + Math.sin(x / 60 + seed) * 50 + (seed % 2) * 40);
+  context.lineTo(640, 480);
+  context.fill();
+  context.fillStyle = light;
+  context.beginPath();
+  context.arc(140 + seed * 90, 120, 40, 0, Math.PI * 2);
+  context.fill();
+  const binary = atob(canvas.toDataURL("image/png").split(",")[1] ?? "");
+  return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], {
+    type: "image/png",
+  });
+}
 const blobs = new Map<string, Blob>([
   ["welcome", new Blob([samplePdf()], { type: "application/pdf" })],
-  ["notes", new Blob(["Project ideas"], { type: "text/plain" })],
-  ["shared", new Blob(["Roadmap"], { type: "text/plain" })],
+  ["plan", new Blob([samplePdf("Plan du projet")], { type: "application/pdf" })],
+  ["notes", new Blob(["Idées pour le projet\n\n- Simplifier l’accueil\n- Partager le plan"], { type: "text/plain" })],
+  ["budget", new Blob(["Poste;Montant\nHébergement;1200\nStockage;300\n"], { type: "text/csv" })],
+  ["minutes", new Blob(["# Compte rendu\n\nDécisions de la réunion du lundi."], { type: "text/markdown" })],
+  ["shared", new Blob(["Feuille de route"], { type: "text/plain" })],
+  ["beach", samplePhoto(0)],
+  ["mountain", samplePhoto(1)],
+  ["city", samplePhoto(2)],
+  ["forest", samplePhoto(3)],
 ]);
 const pending = new Map<string, Blob[]>();
 // Other accounts of the synthetic server, by sign-in address.
@@ -282,7 +337,7 @@ async function command(input: DriveCommand): Promise<DriveOutput> {
       return entry;
     }
     case "download": {
-      const blob = blobs.get(input.id) ?? new Blob(["Demo file"]);
+      const blob = blobs.get(input.id) ?? new Blob(["Fichier de démonstration"]);
       return { url: URL.createObjectURL(blob), expiresIn: 300 };
     }
     case "rename": {
@@ -361,12 +416,12 @@ export const fakeDriveTransport = {
   zip: async (ids: string[]) => {
     await Promise.resolve();
     if (sessionStorage.getItem("drive-fixture-fail-action"))
-      fail("Could not prepare ZIP download.");
+      fail("Impossible de préparer le fichier ZIP.");
     for (const id of ids)
       if (item(id).ownerId !== "demo" || item(id).trashedAt)
-        fail("An item is missing, trashed, or not owned by you");
+        fail("Un élément est introuvable, dans la corbeille ou ne vous appartient pas.");
     return URL.createObjectURL(
-      new Blob(["Synthetic ZIP download"], { type: "application/zip" }),
+      new Blob(["Téléchargement ZIP synthétique"], { type: "application/zip" }),
     );
   },
   // One object URL per file keeps the viewer and thumbnails stable.

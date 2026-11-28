@@ -38,7 +38,7 @@ export function ProblemNotice({
           size="small"
           onClick={onRetry}
         >
-          Try again
+          Réessayer
         </Button>
       )}
     </div>
@@ -61,7 +61,7 @@ export function ProgressBar({
       max={Math.max(total, 1)}
       value={Math.min(done, Math.max(total, 1))}
     >
-      {done} of {total}
+      {done} sur {total}
     </progress>
   );
 }
@@ -89,7 +89,7 @@ export function Select({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">Choose…</option>
+        <option value="">Choisir…</option>
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.name}

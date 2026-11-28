@@ -50,21 +50,22 @@ export function MigrationOffer() {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent
-        title="Moving from another service?"
-        description="Bring your mail and calendars into Esuno. It’s optional, and you can start any time from your workspace settings."
+        title="Vous venez d’un autre service ?"
+        description="Importez vos e-mails et vos agendas dans Esuno. C’est facultatif, et vous pouvez commencer à tout moment depuis les paramètres de votre compte."
+        closeLabel="Fermer"
       >
         <ul className="migration-offer-list">
-          <li>Gmail or another mail server, with an app password</li>
-          <li>Google Takeout, MBOX or EML mail archives</li>
-          <li>Calendar files in ICS format</li>
+          <li>Gmail ou un autre serveur de messagerie, avec un mot de passe d’application</li>
+          <li>Archives Google Takeout, MBOX ou EML</li>
+          <li>Fichiers d’agenda au format ICS</li>
         </ul>
         <div className="dialog-actions migration-actions">
           <Button variant="secondary" onClick={close} data-autofocus>
-            Not now
+            Plus tard
           </Button>
           <Button asChild>
             <Link to="/settings/migration/new" onClick={close}>
-              Start a migration
+              Commencer une migration
             </Link>
           </Button>
         </div>

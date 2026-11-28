@@ -89,7 +89,7 @@ const live: Transport = {
         "message" in body &&
         typeof body.message === "string"
           ? body.message
-          : "Could not prepare ZIP download.";
+          : "Impossible de préparer le fichier ZIP.";
       throw new Error(message);
     }
     return `/drive/api/v1/zip?${params}`;
@@ -190,7 +190,7 @@ export async function uploadFile(
   name = file.name,
 ) {
   if (file.size > DRIVE_MAX_FILE_SIZE)
-    throw new Error("File exceeds the maximum supported size.");
+    throw new Error("Ce fichier dépasse la taille maximale acceptée.");
   signal.throwIfAborted();
   const multipart = file.size > DRIVE_MIN_PART_SIZE;
   const partSize = drivePartSize(file.size);
@@ -282,7 +282,7 @@ export async function uploadFile(
               );
               if (!etag)
                 throw new Error(
-                  "Storage did not expose the part ETag. Check storage CORS settings.",
+                  "Le stockage n’a pas renvoyé l’identifiant de la partie (ETag). Vérifiez la configuration CORS du stockage.",
                 );
               parts[index] = { partNumber, etag };
             } catch (error) {
@@ -332,7 +332,7 @@ export async function uploadFile(
       await command({ action: "delete", id });
     } catch {
       /* Report cleanup failure to the caller. */ throw new Error(
-        "Upload failed or was cancelled; its pending reservation could not be removed. Check the destination folder.",
+        "L’importation a échoué ou a été annulée et son emplacement réservé n’a pas pu être libéré. Vérifiez le dossier de destination.",
       );
     }
     throw failure ?? error;

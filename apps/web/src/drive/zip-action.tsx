@@ -1,11 +1,10 @@
-import * as React from "react";
-import { useState } from "react";
-import { Button } from "../ui/button.tsx";
-import { Icon } from "../ui/icons.tsx";
-import { useToast } from "../ui/toast.tsx";
 import { command, driveTransport } from "./client.ts";
 import type { DriveEntry } from "./model.ts";
 
+/**
+ * Saves through a plain anchor download, which the Android app's WebView
+ * hands to the system download manager.
+ */
 function startDownload(url: string, name: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -14,62 +13,27 @@ function startDownload(url: string, name: string) {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  if (url.startsWith("blob:"))
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
-export async function download(
-  entry: DriveEntry,
-  notice: (text: string) => void,
-) {
+export async function download(entry: DriveEntry, notice: (text: string) => void) {
   try {
     const result = await command({ action: "download", id: entry.id });
-    if (!("url" in result) || !result.url)
-      throw new Error("Missing download URL");
+    if (!("url" in result) || !result.url) throw new Error("Missing download URL");
     startDownload(result.url, entry.name);
+    notice(`Téléchargement de « ${entry.name} » lancé.`);
   } catch {
-    notice("Could not download this file. Please try again.");
+    notice("Impossible de télécharger ce fichier. Réessayez.");
   }
 }
-export function ZipAction({
-  items,
-  folderOnly = false,
-}: {
-  items: DriveEntry[];
-  folderOnly?: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  const { notify } = useToast();
-  const label = busy ? "Preparing ZIP…" : "Download as ZIP";
-  async function downloadZip() {
-    setBusy(true);
-    try {
-      const url = await driveTransport.zip(items.map((item) => item.id));
-      startDownload(url, "Drive.zip");
-      notify({ message: "ZIP download started." });
-    } catch (error) {
-      notify({
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not prepare ZIP download.",
-      });
-    } finally {
-      setBusy(false);
-    }
+/** Folders and selections download as one ZIP streamed by the service. */
+export async function downloadZip(items: DriveEntry[], notice: (text: string) => void) {
+  const [first] = items;
+  try {
+    notice("Préparation du fichier ZIP…");
+    const url = await driveTransport.zip(items.map((item) => item.id));
+    startDownload(url, items.length === 1 && first ? `${first.name}.zip` : "Drive.zip");
+    notice("Téléchargement du fichier ZIP lancé.");
+  } catch (error) {
+    notice(error instanceof Error ? error.message : "Impossible de préparer le fichier ZIP.");
   }
-  if (folderOnly && items[0]?.kind !== "folder") return null;
-  return (
-    <Button
-      variant="secondary"
-      size="small"
-      title={label}
-      disabled={busy || items.some((entry) => entry.state !== "ready")}
-      onClick={() => {
-        void downloadZip();
-      }}
-    >
-      <Icon name="download" size={16} />
-      <span className="drive-action-label">{label}</span>
-    </Button>
-  );
 }

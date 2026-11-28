@@ -20,8 +20,8 @@ import {
 } from "./share-shared.ts";
 
 const accessLabel: Record<Access, string> = {
-  read: "Can view",
-  write: "Can edit",
+  read: "Lecteur",
+  write: "Éditeur",
 };
 
 function sharesQuery(id: string) {
@@ -36,18 +36,18 @@ function sharesQuery(id: string) {
 }
 function shareError(error: unknown) {
   if (!(error instanceof ORPCError))
-    return "Could not share this item. Try again.";
+    return "Impossible de partager cet élément. Réessayez.";
   switch (error.code) {
     case "RECIPIENT_NOT_FOUND":
-      return "No account on this server uses this address.";
+      return "Aucun compte de ce serveur n’utilise cette adresse.";
     case "TOO_MANY_REQUESTS":
-      return "Too many sharing attempts. Try again later.";
+      return "Trop de tentatives de partage. Réessayez plus tard.";
     case "SERVICE_UNAVAILABLE":
-      return "Sharing is temporarily unavailable. Try again later.";
+      return "Le partage est momentanément indisponible. Réessayez plus tard.";
     case "BAD_REQUEST":
       return error.message;
     default:
-      return "Could not share this item. Check access and try again.";
+      return "Impossible de partager cet élément. Vérifiez l’accès et réessayez.";
   }
 }
 /**
@@ -80,15 +80,17 @@ export function ShareDialog({
           () => notify({ message }),
           () =>
             notify({
-              message: "Could not copy. Select the text and copy it manually.",
+              message: "Copie impossible. Sélectionnez le texte et copiez-le manuellement.",
             }),
         );
     },
   };
   return (
     <DialogContent
-      title={`Share ${entry.name}`}
-      description="Access applies to this item only, not to what is already inside it."
+      title={`Partager « ${entry.name} »`}
+      description="L’accès concerne cet élément uniquement, pas ce qu’il contient déjà."
+      closeLabel="Fermer"
+      className="drive-share-dialog"
     >
       <ShareForm tools={tools} addressRef={addressRef} />
       <People tools={tools} query={query} addressRef={addressRef} />
@@ -119,7 +121,7 @@ function ShareForm({
       access,
     });
     setError(
-      input.success ? "" : "Enter an email address, such as name@example.org.",
+      input.success ? "" : "Saisissez une adresse e-mail, par exemple nom@exemple.fr.",
     );
     if (input.success)
       await attempt(
@@ -128,7 +130,7 @@ function ShareForm({
           await command(input.data);
           await tools.refresh();
           setAddress("");
-          tools.notify(`Shared with ${recipient}.`);
+          tools.notify(`Partagé avec ${recipient}.`);
         },
         (failure) => setError(shareError(failure)),
       );
@@ -144,7 +146,8 @@ function ShareForm({
     >
       <TextField
         ref={addressRef}
-        label="Email address"
+        label="Ajouter une personne"
+        placeholder="Adresse e-mail"
         type="email"
         autoComplete="off"
         spellCheck={false}
@@ -154,7 +157,7 @@ function ShareForm({
       />
       <div className="field">
         <label className="field-label" htmlFor={accessId}>
-          Access
+          Rôle
         </label>
         <select
           id={accessId}
@@ -169,7 +172,7 @@ function ShareForm({
         </select>
       </div>
       <Button type="submit" disabled={busy}>
-        Share
+        Partager
       </Button>
     </form>
   );
@@ -203,21 +206,21 @@ function People({
         await tools.refresh();
         tools.notify(
           share.address
-            ? `Access removed for ${share.address}.`
-            : "Access removed.",
+            ? `Accès retiré à ${share.address}.`
+            : "Accès retiré.",
         );
       },
-      () => tools.notify("Could not remove access. Try again."),
+      () => tools.notify("Impossible de retirer l’accès. Réessayez."),
     );
   }
   return (
     <section className="drive-share-section" aria-labelledby={headingId}>
-      <h3 id={headingId}>People with access</h3>
+      <h3 id={headingId}>Personnes ayant accès</h3>
       {query.isPending ? (
-        <p className="drive-share-empty">Loading access…</p>
+        <p className="drive-share-empty">Chargement des accès…</p>
       ) : query.isError ? (
         <div className="drive-share-empty" role="alert">
-          <p>Could not load who has access.</p>
+          <p>Impossible de charger les personnes ayant accès.</p>
           <Button
             variant="secondary"
             size="small"
@@ -225,13 +228,16 @@ function People({
               void query.refetch();
             }}
           >
-            Retry
+            Réessayer
           </Button>
         </div>
       ) : shares.length === 0 ? (
-        <p className="drive-share-empty">Only you have access.</p>
+        <ul className="drive-share-list">
+          <OwnerRow />
+        </ul>
       ) : (
         <ul className="drive-share-list" ref={listRef}>
+          <OwnerRow />
           {shares.map((share) => (
             <PersonRow
               key={share.id}
@@ -249,6 +255,20 @@ function People({
   );
 }
 
+function OwnerRow() {
+  return (
+    <li>
+      <span className="mono-avatar" aria-hidden="true">
+        V
+      </span>
+      <span className="drive-share-who">
+        <strong>Vous</strong>
+        <small>Propriétaire</small>
+      </span>
+    </li>
+  );
+}
+
 function PersonRow({
   share,
   busy,
@@ -263,8 +283,11 @@ function PersonRow({
   const who = share.address;
   return (
     <li data-id={share.id}>
+      <span className="mono-avatar is-outline" aria-hidden="true">
+        {(who ?? "?").slice(0, 1)}
+      </span>
       <span className="drive-share-who">
-        <strong>{who ?? "Unavailable account"}</strong>
+        <strong>{who ?? "Compte indisponible"}</strong>
         <small>{accessLabel[share.access]}</small>
       </span>
       {who !== null && (
@@ -272,21 +295,21 @@ function PersonRow({
           variant="ghost"
           size="small"
           className="drive-copy"
-          aria-label={`Copy ${who}`}
-          onClick={() => tools.copy(who, "Address copied.")}
+          aria-label={`Copier ${who}`}
+          onClick={() => tools.copy(who, "Adresse copiée.")}
         >
-          Copy
+          Copier
         </Button>
       )}
       <Button
         variant="secondary"
         size="small"
         className="drive-revoke"
-        aria-label={`Remove access for ${who ?? "unavailable account"}`}
+        aria-label={`Retirer l’accès à ${who ?? "un compte indisponible"}`}
         disabled={busy}
         onClick={onRevoke}
       >
-        Revoke
+        Retirer
       </Button>
     </li>
   );

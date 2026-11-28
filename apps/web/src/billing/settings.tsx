@@ -8,8 +8,7 @@ import {
   type BillingOverview,
   type PlanId,
 } from "@opensuite/contracts";
-import { AppShell } from "../shell/app-shell.tsx";
-import { SettingsNav } from "../shell/settings-nav.tsx";
+import { SettingsFrame } from "../shell/settings-frame.tsx";
 import { Button } from "../ui/button.tsx";
 import { billing, billingQuery } from "./client.ts";
 import {
@@ -25,17 +24,17 @@ import {
 import "./billing.css";
 
 function StorageUsage({ storage }: { storage: BillingOverview["storage"] }) {
-  if (!storage.measured) return <p>Usage temporarily unavailable.</p>;
+  if (!storage.measured) return <p>Utilisation momentanément indisponible.</p>;
   const { quotaBytes, usedBytes, driveBytes, mailBytes } = storage;
   const state = usageState(storage);
   return (
     <div className="billing-usage">
       <div className="billing-usage-heading">
-        <strong>{bytes(usedBytes)} used</strong>
+        <strong>{bytes(usedBytes)} utilisés</strong>
         <span>
           {quotaBytes === null
-            ? "No storage quota"
-            : `${bytes(Math.max(0, quotaBytes - usedBytes))} available of ${bytes(quotaBytes)}`}
+            ? "Aucun quota de stockage"
+            : `${bytes(Math.max(0, quotaBytes - usedBytes))} disponibles sur ${bytes(quotaBytes)}`}
         </span>
       </div>
       {quotaBytes !== null && quotaBytes > 0 && (
@@ -43,7 +42,7 @@ function StorageUsage({ storage }: { storage: BillingOverview["storage"] }) {
           className={`billing-meter ${state}`}
           value={Math.min(usedBytes, quotaBytes)}
           max={quotaBytes}
-          aria-label="Storage used"
+          aria-label="Stockage utilisé"
         />
       )}
       <p>
@@ -51,18 +50,18 @@ function StorageUsage({ storage }: { storage: BillingOverview["storage"] }) {
       </p>
       {state === "warning" && (
         <p className="billing-warning">
-          You have used at least 80% of your storage.
+          Vous avez utilisé au moins 80 % de votre espace de stockage.
         </p>
       )}
       {state === "critical" && (
         <p className="billing-warning">
-          You have used at least 95% of your storage.
+          Vous avez utilisé au moins 95 % de votre espace de stockage.
         </p>
       )}
       {state === "over" && (
         <output className="billing-warning billing-danger">
-          Storage quota reached: new uploads and incoming mail are paused;
-          nothing is deleted.
+          Espace de stockage plein : les importations et la réception des
+          e-mails sont suspendues. Rien n’est supprimé.
         </output>
       )}
     </div>
@@ -71,7 +70,7 @@ function StorageUsage({ storage }: { storage: BillingOverview["storage"] }) {
 
 function date(value: string | null) {
   if (!value || Number.isNaN(Date.parse(value))) return null;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(
     new Date(value),
   );
 }
@@ -102,30 +101,28 @@ function SubscriptionSummary({
         <div className="billing-alert" role="alert">
           <p>{statusText(subscription.status)}</p>
           <Button disabled={busy} onClick={onPortal}>
-            {urgency === "payment" ? "Update payment method" : "Manage billing"}
+            {urgency === "payment" ? "Mettre à jour le moyen de paiement" : "Gérer la facturation"}
           </Button>
         </div>
       )}
-      {ended && !subscription.cancelAtPeriodEnd && <p>Ended: {ended}</p>}
+      {ended && !subscription.cancelAtPeriodEnd && <p>Terminé le {ended}</p>}
       {subscription.cancelAtPeriodEnd ? (
         <p>
-          Cancellation scheduled
-          {end
-            ? ` — your plan ends ${end}`
-            : " at the end of the billing period"}
+          Résiliation programmée
+          {end ? ` : votre forfait prend fin le ${end}` : " à la fin de la période de facturation"}
           .
         </p>
       ) : (
-        end && !ended && <p>Next renewal: {end}</p>
+        end && !ended && <p>Prochain renouvellement : {end}</p>
       )}
       {urgency !== "attention" && (
         <Button variant="secondary" disabled={busy} onClick={onPortal}>
-          Manage billing
+          Gérer la facturation
         </Button>
       )}
       <p className="billing-muted">
-        Update your payment method, view invoices, or cancel in the billing
-        portal.
+        Mettez à jour votre moyen de paiement, consultez vos factures ou
+        résiliez depuis l’espace de facturation.
       </p>
     </>
   );
@@ -188,71 +185,60 @@ export function BillingSettings() {
     plans[plan].storageBytes < (data.storage.quotaBytes ?? 0) &&
     data.storage.usedBytes > plans[plan].storageBytes;
   return (
-    <AppShell
-      product="mail"
-      title="Plan & storage"
-      sidebar={<SettingsNav current="/settings/billing" />}
+    <SettingsFrame
+      current="/settings/billing"
+      title="Forfait et stockage"
+      subtitle="Votre abonnement et l’espace de stockage partagé par Mail et Drive."
+      className="billing-page"
     >
-      <div className="content-wrap billing-page">
-        <div className="page-breadcrumb">
-          WORKSPACE <span>/</span> SETTINGS
-        </div>
-        <div className="page-header">
-          <div>
-            <p className="eyebrow">WORKSPACE SETTINGS</p>
-            <h1>Plan &amp; storage</h1>
-            <p className="page-subtitle">
-              Your subscription and shared storage for Mail and Drive.
-            </p>
-          </div>
-        </div>
+      <div>
         {returned === "updated" && (
           <output className="billing-info">
-            Your plan updates as soon as Stripe confirms the change.
+            Votre forfait sera mis à jour dès que Stripe aura confirmé le changement.
           </output>
         )}
         {returned === "canceled" && (
           <output className="billing-info">
-            You returned from Stripe. Check your plan below for its current
-            status.
+            Vous êtes revenu de Stripe. L’état actuel de votre forfait est indiqué
+            ci-dessous.
           </output>
         )}
-        {overview.isPending && <p>Loading plan and storage…</p>}
+        {overview.isPending && <p>Chargement du forfait et du stockage…</p>}
         {overview.isError && (
           <div role="alert">
-            <p>Could not load plan and storage. Please try again.</p>
+            <p>Impossible de charger le forfait et le stockage. Réessayez.</p>
             <Button variant="secondary" onClick={() => void overview.refetch()}>
-              Retry
+              Réessayer
             </Button>
           </div>
         )}
         {data && (
           <>
             <section className="billing-card" aria-labelledby="plan-heading">
-              <p className="eyebrow">YOUR PLAN</p>
+              <p className="eyebrow">Votre forfait</p>
               <h2 id="plan-heading">
                 {data.mode === "self-hosted"
-                  ? "Self-hosted"
+                  ? "Auto-hébergé"
                   : data.source === "grant"
-                    ? "Complimentary plan"
+                    ? "Forfait offert"
                     : data.exempt
-                      ? "Operator account"
+                      ? "Compte opérateur"
                       : paid
                         ? data.plan === "pro"
                           ? plans.pro.name
                           : plans.plus.name
-                        : "No plan"}
+                        : "Aucun forfait"}
               </h2>
               {data.mode === "self-hosted" ? (
-                <p>Self-hosted — no subscription, no Esuno storage quota.</p>
+                <p>Auto-hébergé : pas d’abonnement ni de quota de stockage Esuno.</p>
               ) : data.source === "grant" ? (
                 <p>
                   {data.exempt
-                    ? "Complimentary — no plan limits"
-                    : `Complimentary plan — ${plans[data.plan === "pro" ? "pro" : "plus"].name}`}
+                    ? "Offert, sans limite de forfait"
+                    : `Forfait offert : ${plans[data.plan === "pro" ? "pro" : "plus"].name}`}
                 </p>
               ) : data.exempt ? (
-                <p>Operator account — no plan limits.</p>
+                <p>Compte opérateur, sans limite de forfait.</p>
               ) : (
                 <>
                   {subscription ? (
@@ -262,14 +248,14 @@ export function BillingSettings() {
                       onPortal={() => void redirect("portal")}
                     />
                   ) : (
-                    <p>Choose a plan to activate your Cloud account.</p>
+                    <p>Choisissez un forfait pour activer votre compte Cloud.</p>
                   )}
                 </>
               )}
             </section>
             <section className="billing-card" aria-labelledby="storage-heading">
-              <p className="eyebrow">SHARED STORAGE</p>
-              <h2 id="storage-heading">Storage</h2>
+              <p className="eyebrow">Stockage partagé</p>
+              <h2 id="storage-heading">Stockage</h2>
               <StorageUsage storage={data.storage} />
             </section>
             {data.mode === "cloud" &&
@@ -279,15 +265,16 @@ export function BillingSettings() {
                   className="billing-card"
                   aria-labelledby="choose-heading"
                 >
-                  <p className="eyebrow">ESUNO CLOUD</p>
+                  <p className="eyebrow">Esuno Cloud</p>
                   <h2 id="choose-heading">
-                    {entitled ? "Change your plan" : "Choose your plan"}
+                    {entitled ? "Changer de forfait" : "Choisir un forfait"}
                   </h2>
-                  <p>Review the change on Stripe before confirming.</p>
+                  <p>Vous vérifierez le changement sur Stripe avant de le confirmer.</p>
                   <div className="billing-fields">
-                    <label>
-                      Plan
+                    <label className="field">
+                      <span className="field-label">Forfait</span>
                       <select
+                        className="field-input"
                         value={plan}
                         onChange={(event) => {
                           setPlan(
@@ -296,13 +283,14 @@ export function BillingSettings() {
                           setConfirm(false);
                         }}
                       >
-                        <option value="plus">Plus — 50 GB</option>
-                        <option value="pro">Pro — 500 GB</option>
+                        <option value="plus">Plus : 50 Go</option>
+                        <option value="pro">Pro : 500 Go</option>
                       </select>
                     </label>
-                    <label>
-                      Billing interval
+                    <label className="field">
+                      <span className="field-label">Facturation</span>
                       <select
+                        className="field-input"
                         value={interval}
                         onChange={(event) => {
                           setInterval(
@@ -311,8 +299,8 @@ export function BillingSettings() {
                           setConfirm(false);
                         }}
                       >
-                        <option value="month">Monthly</option>
-                        <option value="year">Yearly</option>
+                        <option value="month">Mensuelle</option>
+                        <option value="year">Annuelle</option>
                       </select>
                     </label>
                   </div>
@@ -321,9 +309,9 @@ export function BillingSettings() {
                   </p>
                   {confirm && (
                     <p className="billing-warning" role="alert">
-                      Your usage is above this plan’s quota. Nothing is deleted,
-                      but uploads and incoming mail will pause until usage is
-                      below the limit.
+                      Votre utilisation dépasse le quota de ce forfait. Rien
+                      n’est supprimé, mais les importations et la réception des
+                      e-mails seront suspendues jusqu’à repasser sous la limite.
                     </p>
                   )}
                   <Button
@@ -342,12 +330,12 @@ export function BillingSettings() {
                     }}
                   >
                     {busy
-                      ? "Opening Stripe…"
+                      ? "Ouverture de Stripe…"
                       : confirm
-                        ? "Continue with downgrade"
+                        ? "Confirmer le passage au forfait inférieur"
                         : entitled
-                          ? "Continue to change plan"
-                          : "Continue to checkout"}
+                          ? "Continuer vers le changement de forfait"
+                          : "Continuer vers le paiement"}
                   </Button>
                 </section>
               )}
@@ -359,6 +347,6 @@ export function BillingSettings() {
           </>
         )}
       </div>
-    </AppShell>
+    </SettingsFrame>
   );
 }
