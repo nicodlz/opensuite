@@ -9,12 +9,12 @@ export function errorMessage(error: unknown) {
     error instanceof Error &&
     ["NotAllowedError", "AbortError", "TimeoutError"].includes(error.name)
   )
-    return "Security key request cancelled or timed out. Please try again.";
+    return "Demande de clé de sécurité annulée ou expirée. Réessayez.";
   if (error instanceof Error && error.name === "InvalidStateError")
-    return "This security key is already registered or unavailable.";
+    return "Cette clé de sécurité est déjà enregistrée ou indisponible.";
   if (error instanceof Error && error.name === "SecurityError")
-    return "Security keys must be used on the sign-in address.";
-  return error instanceof Error ? error.message : "Please try again.";
+    return "Les clés de sécurité doivent être utilisées sur l’adresse de connexion.";
+  return error instanceof Error ? error.message : "Réessayez.";
 }
 
 /** One line under "Verify your identity" that matches the inputs shown. */
@@ -23,14 +23,14 @@ export function challengeHint(
   backup: boolean,
   failed: boolean,
 ) {
-  if (failed) return "Could not load your verification methods.";
+  if (failed) return "Impossible de charger vos méthodes de vérification.";
   if (methods.totp || methods.backup)
     return backup
-      ? "Enter one of your backup codes."
-      : "Enter the 6-digit code from your authenticator app.";
+      ? "Saisissez l’un de vos codes de secours."
+      : "Saisissez le code à 6 chiffres de votre application d’authentification.";
   return methods.securityKey
-    ? "Use your security key to continue."
-    : "Loading your verification methods…";
+    ? "Utilisez votre clé de sécurité pour continuer."
+    : "Chargement de vos méthodes de vérification…";
 }
 
 /** Authenticator codes are often copied with a space in the middle. */
@@ -70,7 +70,7 @@ export function ChallengeInputs({
       {codeField && (
         <TextField
           ref={field}
-          label={backup ? "Backup code" : "Authenticator code"}
+          label={backup ? "Code de secours" : "Code d’authentification"}
           value={code}
           onChange={(event) => onCode(event.target.value)}
           autoComplete="one-time-code"
@@ -87,7 +87,9 @@ export function ChallengeInputs({
             field.current?.focus();
           }}
         >
-          {backup ? "Use an authenticator code" : "Use a backup code"}
+          {backup
+            ? "Utiliser un code d’authentification"
+            : "Utiliser un code de secours"}
         </button>
       )}
       {methods.securityKey &&
@@ -99,10 +101,10 @@ export function ChallengeInputs({
             disabled={busy}
             onClick={onKey}
           >
-            Use security key
+            Utiliser une clé de sécurité
           </button>
         ) : (
-          <p>Security keys are not supported by this browser.</p>
+          <p>Ce navigateur ne prend pas en charge les clés de sécurité.</p>
         ))}
     </>
   );
@@ -135,7 +137,7 @@ function PasswordField(props: Omit<ComponentProps<typeof TextField>, "type">) {
         aria-pressed={visible}
         onClick={() => setVisible(!visible)}
       >
-        {visible ? "Hide password" : "Show password"}
+        {visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
       </button>
     </div>
   );
@@ -156,7 +158,7 @@ export function CredentialFields({
   return (
     <>
       <TextField
-        label="Email address (any of your Esuno addresses)"
+        label="Adresse e-mail (n’importe laquelle de vos adresses Esuno)"
         type="email"
         autoComplete="username"
         value={email}
@@ -164,14 +166,14 @@ export function CredentialFields({
         required
       />
       <PasswordField
-        label="Password"
+        label="Mot de passe"
         autoComplete="current-password"
         value={password}
         onChange={(event) => onPassword(event.target.value)}
         required
       />
       <p className="auth-hint">
-        Forgot your password? Contact your administrator.
+        Mot de passe oublié ? Contactez votre administrateur.
       </p>
     </>
   );

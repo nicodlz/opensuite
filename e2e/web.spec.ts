@@ -285,7 +285,7 @@ test("the root opens Mail with a session and status reflects the real session", 
   );
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page).toHaveTitle("Sign in · Esuno");
+  await expect(page).toHaveTitle("Connexion · Esuno");
 });
 
 const tabTitles: [string, string | RegExp][] = [

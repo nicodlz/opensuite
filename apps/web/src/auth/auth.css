@@ -19,3 +19,181 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Identity screens: a minimal black-and-white surface shared by sign-in,
+   the hub and account settings. Tokens follow the app theme attribute. */
+:root {
+  --id-bg: #ffffff;
+  --id-fg: #0a0a0a;
+  --id-muted: #5f5f5f;
+  --id-line: #e3e3e3;
+  --id-field: #f5f5f5;
+  --id-error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --id-bg: #000000;
+    --id-fg: #f5f5f5;
+    --id-muted: #a3a3a3;
+    --id-line: #2a2a2a;
+    --id-field: #121212;
+    --id-error: #ff8a80;
+  }
+}
+:root[data-theme="dark"] {
+  --id-bg: #000000;
+  --id-fg: #f5f5f5;
+  --id-muted: #a3a3a3;
+  --id-line: #2a2a2a;
+  --id-field: #121212;
+  --id-error: #ff8a80;
+}
+.auth-page.id-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: max(24px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background: var(--id-bg);
+  color: var(--id-fg);
+}
+.auth-card.id-card {
+  width: min(100%, 400px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.id-card .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  color: var(--id-fg);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.id-card .brand-mark {
+  filter: grayscale(1);
+}
+.id-card h1 {
+  margin: 40px 0 8px;
+  font-size: clamp(28px, 7vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.id-card > p {
+  margin-bottom: 28px;
+  color: var(--id-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.id-card .auth-form {
+  gap: 14px;
+}
+.id-card .field-label {
+  color: var(--id-fg);
+  font-weight: 600;
+  font-size: 13px;
+}
+.id-card input {
+  min-height: 52px;
+  border-radius: 10px;
+  border: 1px solid var(--id-line);
+  background: var(--id-field);
+  color: var(--id-fg);
+  font-size: 16px;
+  padding: 0 14px;
+}
+.id-card input:focus-visible {
+  outline: 2px solid var(--id-fg);
+  outline-offset: 1px;
+  border-color: var(--id-fg);
+}
+.id-card .auth-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--id-fg);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.id-card .auth-reveal {
+  min-height: 36px;
+  font-size: 13px;
+}
+.id-card .auth-hint,
+.id-keep,
+.id-foot {
+  color: var(--id-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.id-keep {
+  width: min(100%, 400px);
+  margin-top: -4px;
+}
+.id-foot {
+  letter-spacing: 0.02em;
+}
+.id-card .field-error {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--id-error);
+  color: var(--id-error);
+  font-weight: 600;
+}
+.id-submit {
+  min-height: 52px;
+  width: 100%;
+  border-radius: 999px;
+  border: 0;
+  background: var(--id-fg);
+  color: var(--id-bg);
+  font-weight: 700;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.id-submit:disabled {
+  opacity: 0.7;
+}
+.id-dot,
+.id-spinner::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: id-spin 0.8s linear infinite;
+  display: inline-block;
+}
+.id-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.id-spinner::before {
+  content: "";
+}
+@keyframes id-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .id-dot,
+  .id-spinner::before {
+    animation: none;
+  }
+}

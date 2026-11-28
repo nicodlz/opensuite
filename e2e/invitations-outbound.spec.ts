@@ -573,9 +573,11 @@ test("signing out drops the previous session's guests and addresses", async ({
   // nothing of the previous one may come from the browser's memory.
   await setFlag(page, "address-fixture-items", "[]");
   await setFlag(page, "organizer-fixture-status", "unavailable");
-  await page.getByLabel("Email").fill("you@example.test");
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Adresse e-mail").fill("you@example.test");
+  await page
+    .getByLabel("Mot de passe", { exact: true })
+    .fill("synthetic-password");
+  await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await backToCalendar(page);
   // A failed check is reported, never shown as "no unverified answers".
