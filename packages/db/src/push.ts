@@ -244,8 +244,8 @@ export function createPushStore(db: PrismaClient, publicKey?: string) {
     showDetails(userId: string) {
       return this.privacy(userId);
     },
-    eligible(userId: string, product: Product, now: Date) {
-      return db.pushSubscription.findMany({
+    async eligible(userId: string, product: Product, now: Date) {
+      const subscriptions = await db.pushSubscription.findMany({
         where: {
           userId,
           product,
@@ -253,6 +253,31 @@ export function createPushStore(db: PrismaClient, publicKey?: string) {
           OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
         },
       });
+      const sessionIds = [
+        ...new Set(
+          subscriptions.flatMap((s) =>
+            s.sessionId === null ? [] : [s.sessionId],
+          ),
+        ),
+      ];
+      if (sessionIds.length === 0) return subscriptions;
+      // A revoked or expired session must stop receiving notifications.
+      const live = new Set(
+        (
+          await db.session.findMany({
+            where: { id: { in: sessionIds }, userId, expiresAt: { gt: now } },
+            select: { id: true },
+          })
+        ).map((session) => session.id),
+      );
+      const dead = sessionIds.filter((id) => !live.has(id));
+      if (dead.length > 0)
+        await db.pushSubscription.deleteMany({
+          where: { userId, sessionId: { in: dead } },
+        });
+      return subscriptions.filter(
+        (s) => s.sessionId === null || live.has(s.sessionId),
+      );
     },
     async success(id: string, now: Date) {
       await db.pushSubscription.updateMany({
