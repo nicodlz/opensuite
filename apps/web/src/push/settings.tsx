@@ -2,6 +2,7 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import type { PushProduct } from "@opensuite/contracts";
 import {
+  browserPermission,
   enablePush,
   isIosUninstalled,
   pushClient,
@@ -35,7 +36,7 @@ export function PushSettings({
       setMessage("");
       try {
         if (!supported) setStatus("unsupported");
-        else if (Notification.permission === "denied") setStatus("denied");
+        else if (browserPermission() === "denied") setStatus("denied");
         else {
           setStatus((await pushIsOn(product)) ? "on" : "off");
         }

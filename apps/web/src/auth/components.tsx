@@ -1,4 +1,5 @@
 import { clearPushOnSignOut } from "../push/client.ts";
+import { nativeSignOut } from "../shell/esuno-app.ts";
 import * as React from "react";
 import {
   useEffect,
@@ -379,6 +380,9 @@ export function AccountMenu({ children }: { children?: ReactNode }) {
     }
     await client.cancelQueries();
     client.clear();
+    // Inside the Android shell, the app ends its side (push token, cookies)
+    // and shows its own sign-in.
+    if (nativeSignOut()) return;
     void navigate({ to: "/login" });
   }
   async function security(

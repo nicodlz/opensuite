@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useNavigate } from "@tanstack/react-router";
 import type { MailAction, Mailbox } from "@opensuite/contracts";
 import {
   DropdownContent,
@@ -19,6 +20,7 @@ import {
   useMailPrefs,
   type MailPrefs,
 } from "./prefs.ts";
+import { setPref, useDevicePrefs } from "./settings/model.ts";
 
 function Choice<T extends string | number>({
   label,
@@ -70,6 +72,9 @@ const set =
 /** Density, reading pane, swipe actions and the recall delay of sending. */
 function DisplayMenu() {
   const prefs = useMailPrefs();
+  // Density is a per-device setting shared with Mail settings.
+  const device = useDevicePrefs();
+  const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
@@ -79,12 +84,12 @@ function DisplayMenu() {
         <div className="menu-scroll">
           <Choice
             label="Densité"
-            value={prefs.density}
+            value={device.density}
             choices={["comfortable", "compact"] as const}
             names={(choice) =>
               choice === "compact" ? "Compacte" : "Confortable"
             }
-            onChange={set("density")}
+            onChange={(value) => setPref("density", value)}
           />
           <Choice
             label="Volet de lecture"
@@ -121,6 +126,13 @@ function DisplayMenu() {
             onChange={set("undoSend")}
           />
         </div>
+        <DropdownItem
+          className="menu-item"
+          onSelect={() => void navigate({ to: "/mail/settings" })}
+        >
+          <Icon name="settings" size={16} />
+          Tous les paramètres
+        </DropdownItem>
       </DropdownContent>
     </DropdownMenu>
   );

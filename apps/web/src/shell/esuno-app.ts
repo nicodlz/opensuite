@@ -14,11 +14,17 @@ declare global {
     EsunoNative?: {
       haptic?: (kind?: string) => void;
       openApp?: (app: NativeApp) => void;
+      signOut?: () => void;
+      setSystemBars?: (options: { dark: boolean }) => void;
+      /** Notification permission of the app: a permission name or boolean. */
+      pushStatus?: () => unknown;
+      requestPushPermission?: () => unknown;
     };
   }
 }
 
-export type HapticKind = "light" | "medium" | "selection" | "success" | "warning";
+export type HapticKind =
+  "light" | "medium" | "selection" | "success" | "warning";
 export type EsunoApp = { flavor: string; version: string };
 /** Applications the Android shells can open natively. */
 export type NativeApp = "mail" | "drive" | "agenda" | "contacts";
@@ -99,4 +105,45 @@ export function openNative(app: NativeApp) {
   if (!isEsunoApp() || typeof open !== "function") return false;
   open(app);
   return true;
+}
+
+/**
+ * Lets the Android shell end the session on its side (cookies, push token,
+ * back to its sign-in). Returns false in a browser.
+ */
+export function nativeSignOut() {
+  const bridge = window.EsunoNative;
+  if (!isEsunoApp() || typeof bridge?.signOut !== "function") return false;
+  bridge.signOut();
+  return true;
+}
+
+/** Whether notifications go through the Android shell instead of Web Push. */
+export function nativePushAvailable() {
+  const bridge = window.EsunoNative;
+  return (
+    isEsunoApp() &&
+    typeof bridge?.pushStatus === "function" &&
+    typeof bridge.requestPushPermission === "function"
+  );
+}
+
+/** Reads a bridge answer (sync or promise, name or boolean) as a permission. */
+async function asPermission(answer: unknown): Promise<NotificationPermission> {
+  const value: unknown = await answer;
+  if (value === true || value === "granted") return "granted";
+  if (value === false || value === "denied") return "denied";
+  return "default";
+}
+
+/** The app's notification permission, or null outside the Android shell. */
+export async function nativePushStatus() {
+  if (!nativePushAvailable()) return null;
+  return asPermission(window.EsunoNative?.pushStatus?.());
+}
+
+/** Asks the Android shell for notification permission; null in a browser. */
+export async function requestNativePushPermission() {
+  if (!nativePushAvailable()) return null;
+  return asPermission(window.EsunoNative?.requestPushPermission?.());
 }

@@ -4,6 +4,11 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { activeLayout } from "../origins.ts";
 import {
+  nativePushAvailable,
+  nativePushStatus,
+  requestNativePushPermission,
+} from "../shell/esuno-app.ts";
+import {
   notificationEnabledEvent,
   notificationEnabledStorageKey,
 } from "./hook.ts";
@@ -15,6 +20,8 @@ export const pushClient: ContractRouterClient<typeof contract> =
 /** Remove server records for this session across origins and this origin's browser endpoints before signing out. */
 export async function clearPushOnSignOut() {
   if (!import.meta.env.DEV) await pushClient.push.clearSession({});
+  // The Android shell owns its push token and clears it in its own sign-out.
+  if (nativePushAvailable()) return;
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
   const registrations = await navigator.serviceWorker.getRegistrations();
   await Promise.all(
@@ -49,6 +56,7 @@ export async function clearPushOnSignOut() {
 
 /** Feature entry points share the same browser subscription and API flow. */
 export function supportsPush() {
+  if (nativePushAvailable()) return true;
   return (
     "serviceWorker" in navigator &&
     "PushManager" in window &&
@@ -70,7 +78,7 @@ const calendarZone = (product: PushProduct) =>
     : {};
 /** Refresh the zone for an existing subscription without creating a new one. */
 export async function refreshCalendarTimeZone() {
-  if (!supportsPush()) return;
+  if (nativePushAvailable() || !supportsPush()) return;
   const registration = await navigator.serviceWorker.getRegistration(
     pushScope("calendar"),
   );
@@ -83,6 +91,9 @@ export async function refreshCalendarTimeZone() {
     });
 }
 export async function pushIsOn(product: PushProduct) {
+  // In the Android shell, notifications come through the app (FCM), not Web Push.
+  const native = await nativePushStatus();
+  if (native !== null) return native === "granted";
   const reg =
     (await navigator.serviceWorker.getRegistration(pushScope(product))) ??
     (await navigator.serviceWorker.register(
@@ -112,6 +123,11 @@ function keyBytes(key: string): Uint8Array<ArrayBuffer> {
 export async function enablePush(
   product: PushProduct,
 ): Promise<NotificationPermission> {
+  const native = await requestNativePushPermission();
+  if (native !== null) {
+    if (native === "granted") announceEnabled(product);
+    return native;
+  }
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission;
   const { publicKey } = await pushClient.push.publicKey({});
@@ -149,7 +165,15 @@ export async function enablePush(
     userAgent: navigator.userAgent.slice(0, 200),
     ...calendarZone(product),
   });
-  // Close suggestions in this tab and other same-origin tabs once enabled.
+  announceEnabled(product);
+  return permission;
+}
+
+/** Closes suggestions in this tab and other same-origin tabs once enabled. */
+function announceEnabled(product: PushProduct) {
+  window.dispatchEvent(
+    new CustomEvent(notificationEnabledEvent, { detail: product }),
+  );
   try {
     localStorage.setItem(
       notificationEnabledStorageKey,
@@ -158,8 +182,12 @@ export async function enablePush(
   } catch {
     /* The subscription works even when storage is unavailable. */
   }
-  window.dispatchEvent(
-    new CustomEvent(notificationEnabledEvent, { detail: product }),
-  );
-  return permission;
+}
+
+/**
+ * The browser's notification permission; "default" where the Notification API
+ * is missing, as in the Android shell's WebView.
+ */
+export function browserPermission(): NotificationPermission {
+  return "Notification" in window ? Notification.permission : "default";
 }

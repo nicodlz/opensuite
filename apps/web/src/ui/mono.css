@@ -4,12 +4,14 @@
  * tokens of the shared theme are replaced while such a screen is shown, so
  * dialogs, menus and notifications rendered in portals follow it too.
  *
- * Safe areas: `--safe-*` default to the browser's insets. The native Android
- * shell may set them on the root element to its own values.
+ * Safe areas: `--safe-*` use the Android shell's `--esuno-safe-top` and
+ * `--esuno-safe-bottom` when it sets them, else the browser's insets.
+ * `--keyboard` is the height of the shell's on-screen keyboard, if any.
  */
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: var(--esuno-safe-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--esuno-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --keyboard: var(--esuno-keyboard, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 }

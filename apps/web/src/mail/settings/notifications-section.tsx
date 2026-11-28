@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
 import {
+  browserPermission,
   enablePush,
   isIosUninstalled,
   pushClient,
@@ -34,7 +35,7 @@ export function NotificationsSection() {
       try {
         const next: Status = !supported
           ? "unsupported"
-          : Notification.permission === "denied"
+          : browserPermission() === "denied"
             ? "denied"
             : (await pushIsOn("mail"))
               ? "on"

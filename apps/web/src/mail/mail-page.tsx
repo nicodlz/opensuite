@@ -17,6 +17,7 @@ import { listSubtitle, sharedLabels, toggleRange } from "./list-summary.ts";
 import { useDebounced, useListWidth, useMailTitle } from "./page-effects.ts";
 import { PaneResizer } from "./pane-resizer.tsx";
 import { useMailPrefs, type SwipeAction } from "./prefs.ts";
+import { useDevicePrefs } from "./settings/model.ts";
 import type { QuickAction } from "./thread-row.tsx";
 import { useUndoOffer } from "./undo.ts";
 import { useComposers } from "./use-composers.ts";
@@ -30,6 +31,7 @@ const initialParams = () => new URLSearchParams(window.location.search);
 
 export function MailPage() {
   const prefs = useMailPrefs();
+  const device = useDevicePrefs();
   const [selectedFolder, setFolder] = useState("");
   const [search, setSearch] = useState("");
   const query = useDebounced(search.trim(), 250);
@@ -260,7 +262,7 @@ export function MailPage() {
     >
       <div
         ref={panesRef}
-        className={`mail-panes ${reading ? "show-reading" : ""} ${paneOff ? "pane-off" : ""} density-${prefs.density}`}
+        className={`mail-panes ${reading ? "show-reading" : ""} ${paneOff ? "pane-off" : ""} density-${device.density}`}
       >
         <section
           ref={listRef}

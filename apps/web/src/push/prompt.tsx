@@ -10,6 +10,7 @@ import {
 import type { PushProduct } from "@opensuite/contracts";
 import { Button } from "../ui/button.tsx";
 import {
+  browserPermission,
   enablePush,
   isIosUninstalled,
   pushIsOn,
@@ -79,11 +80,11 @@ export function NotificationPrompt({ product }: { product: PushProduct }) {
           if (memory.count >= maxOffers || memory.nextAt > Date.now()) return;
           const install = isIosUninstalled();
           if (!install && !supportsPush()) return;
-          const denied = !install && Notification.permission === "denied";
+          const denied = !install && browserPermission() === "denied";
           if (
             !install &&
             !denied &&
-            Notification.permission === "granted" &&
+            browserPermission() === "granted" &&
             (await pushIsOn(product))
           )
             return;
