@@ -84,12 +84,12 @@ function Row({
           }}
         >
           <span className="contact-avatar-slot">
-            {selected && phone ? (
-              <span className="drive-selected-mark">
+            {/* The avatar under the finger stays mounted; the mark covers it. */}
+            <Avatar contact={contact} />
+            {selected && phone && (
+              <span className="drive-selected-mark contact-selected-mark">
                 <Glyph name="check" size={20} />
               </span>
-            ) : (
-              <Avatar contact={contact} />
             )}
           </span>
           <span className="contact-name">

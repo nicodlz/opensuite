@@ -124,8 +124,15 @@
   grid-template-columns: 32px 40px minmax(0, 1fr) 128px;
 }
 .contact-avatar-slot {
+  position: relative;
   display: grid;
   place-items: center start;
+}
+.contact-selected-mark {
+  position: absolute;
+  inset: 50% auto auto 0;
+  translate: 0 -50%;
+  pointer-events: none;
 }
 .contact-avatar.shade-1 {
   background: #2f3336;
