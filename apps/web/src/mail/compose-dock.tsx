@@ -54,9 +54,6 @@ export function ComposeDock({
             )
           }
           onSaved={composers.refresh}
-          onSend={(draftId, content) =>
-            composers.send(state.key, draftId, content)
-          }
         />
       ))}
     </div>

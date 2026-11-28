@@ -371,7 +371,6 @@ export function MailPage() {
           }}
           onStep={step}
           onReply={composers.reply}
-          ownEmail={ownEmail}
         />
       </div>
       <MailFab scroller={scrollRef} onCompose={() => composers.compose()} />

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import type { Mailbox, Message, ThreadSummary } from "@opensuite/contracts";
+import type { Mailbox, ThreadSummary } from "@opensuite/contracts";
 import { sheetDismisses } from "../src/mail/bottom-sheet.tsx";
-import { foldedRange, initialOpen } from "../src/mail/conversation.tsx";
 import {
   listSubtitle,
   sharedLabels,
@@ -50,26 +49,6 @@ const thread = (id: string, extra: Partial<ThreadSummary> = {}) =>
   }) satisfies ThreadSummary;
 const box = (id: string, role: Mailbox["role"], extra: Partial<Mailbox> = {}) =>
   ({ id, name: id, role, total: 0, unread: 0, ...extra }) satisfies Mailbox;
-const message = (id: string, unread = false) =>
-  ({
-    id,
-    threadId: "t",
-    mailboxIds: ["inbox"],
-    from: { email: "a@example.test" },
-    to: [],
-    cc: [],
-    bcc: [],
-    subject: "s",
-    sentAt: "2026-10-28T10:30:00.000Z",
-    references: [],
-    headers: [],
-    htmlBody: "",
-    textBody: "",
-    attachments: [],
-    unread,
-    starred: false,
-    labels: [],
-  }) satisfies Message;
 
 const flavor = (name: string) => esunoApp(`Mozilla/5.0 EsunoApp/${name}/1.0.0`);
 
@@ -251,20 +230,6 @@ describe("menus and search", () => {
     expect(periodStart(7, new Date("2026-11-28T15:00:00Z"))).toBe(
       "2026-11-21T00:00:00.000Z",
     );
-  });
-});
-
-describe("conversation threading", () => {
-  it("opens the last, unread and targeted messages", () => {
-    const messages = [message("1"), message("2", true), message("3")];
-    expect([...initialOpen(messages, null)]).toEqual(["2", "3"]);
-    expect([...initialOpen(messages, "1")]).toEqual(["1", "2", "3"]);
-  });
-  it("folds closed messages in the middle of long conversations", () => {
-    const messages = ["1", "2", "3", "4", "5", "6"].map((id) => message(id));
-    expect(foldedRange(messages.slice(0, 4), new Set(["4"]))).toBeNull();
-    expect(foldedRange(messages, new Set(["6"]))).toEqual({ start: 1, end: 4 });
-    expect(foldedRange(messages, new Set(["3", "6"]))).toBeNull();
   });
 });
 

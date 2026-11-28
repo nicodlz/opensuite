@@ -7,6 +7,7 @@
 @import "./mail/mail-reader.css";
 @import "./mail/mail-composer.css";
 @import "./mail/mail-invitations.css";
+@import "./mail/reader-composer.css";
 @theme inline {
   --color-canvas: var(--background);
   --color-panel: var(--surface);

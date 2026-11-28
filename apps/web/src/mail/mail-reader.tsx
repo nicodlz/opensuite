@@ -34,9 +34,7 @@ export function MailReader({
   onAction,
   onStep,
   onReply,
-  ownEmail,
 }: {
-  ownEmail: string;
   paneRef: RefObject<HTMLElement | null>;
   panesRef: RefObject<HTMLElement | null>;
   singlePane: boolean;
@@ -120,7 +118,6 @@ export function MailReader({
               mailboxes={mailboxes}
               labels={labels}
               onReply={onReply}
-              ownEmail={ownEmail}
             />
           )}
         </ReadingPane>

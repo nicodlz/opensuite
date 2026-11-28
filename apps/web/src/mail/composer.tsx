@@ -3,6 +3,10 @@ import type { DraftContent } from "@opensuite/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
+import { useToast } from "../ui/toast.tsx";
+
+/** How long a sent message can still be called back. */
+const UNDO_SEND_MS = 5000;
 import { accountId, mailClient } from "./client.ts";
 import {
   AttachmentList,
@@ -11,7 +15,6 @@ import {
   type Attachment,
 } from "./composer-parts.tsx";
 import { parseAddresses } from "./model.ts";
-import { RecipientField } from "./recipient-field.tsx";
 
 export type ComposerState = {
   key: string;
@@ -88,7 +91,6 @@ export function Composer({
   onNotice,
   onSaved,
   onDraftId,
-  onSend,
 }: {
   state: ComposerState;
   from: string | undefined;
@@ -107,8 +109,6 @@ export function Composer({
   onSaved: () => void;
   /** Reports the id each save gives the draft (JMAP recreates it). */
   onDraftId?: (id: string) => void;
-  /** The saved draft `draftId` is ready to go; the owner sends it. */
-  onSend: (draftId: string, content: DraftContent) => void;
 }) {
   const [initial] = useState<Fields>(() => ({
     from: state.content.from ?? "",
@@ -119,7 +119,7 @@ export function Composer({
     textBody: state.content.textBody,
     attachments: state.content.attachmentBlobIds.map((blobId) => ({
       blobId,
-      name: "Pièce jointe",
+      name: "Attachment",
     })),
   }));
   const [fields, setFields] = useState<Fields>(initial);
@@ -132,6 +132,8 @@ export function Composer({
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [pendingSend, setPendingSend] = useState(false);
+  const toast = useToast();
   // The fields a "send without text" warning was shown for; any edit is a
   // new object, so the warning applies to this exact message only.
   const [emptyWarning, setEmptyWarning] = useState<Fields | null>(null);
@@ -148,7 +150,7 @@ export function Composer({
   });
   const queue = useRef<Promise<void>>(Promise.resolve());
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const toId = `to-${state.key}`;
+  const toRef = useRef<HTMLInputElement>(null);
 
   const shown = !minimized && !discarded;
   const hasRecipients = useRef(Boolean(fields.to.trim()));
@@ -158,17 +160,15 @@ export function Composer({
   useEffect(() => {
     // Opening, restoring or undoing a discard: replies continue in the body,
     // new messages start with recipients.
-    if (!shown) return;
-    if (hasRecipients.current) bodyRef.current?.focus();
-    else document.getElementById(toId)?.focus();
-  }, [shown, toId]);
+    if (shown) (hasRecipients.current ? bodyRef : toRef).current?.focus();
+  }, [shown]);
 
   const persist = useCallback((value: DraftContent) => {
     const run = queue.current.then(async () => {
       const snapshot = JSON.stringify(value);
       if (saved.current.id && snapshot === saved.current.snapshot)
         return undefined;
-      setStatus("Enregistrement…");
+      setStatus("Saving…");
       const result = saved.current.id
         ? await mailClient.updateDraft({
             accountId,
@@ -178,9 +178,9 @@ export function Composer({
         : await mailClient.createDraft({ accountId, draft: value });
       saved.current = { id: result.id, snapshot };
       draftIdListener.current?.(result.id);
-      setStatus("Brouillon enregistré");
+      setStatus("Draft saved");
       setError((current) =>
-        current.startsWith("Impossible d’enregistrer") ? "" : current,
+        current.startsWith("Could not save") ? "" : current,
       );
       return undefined;
     });
@@ -196,7 +196,7 @@ export function Composer({
     const timer = window.setTimeout(() => {
       persist(value).catch(() => {
         setStatus("");
-        setError("Impossible d’enregistrer ce brouillon. Réessayez.");
+        setError("Could not save this draft. Try again.");
       });
     }, 1500);
     return () => window.clearTimeout(timer);
@@ -218,7 +218,7 @@ export function Composer({
       onClose();
     } catch {
       working.current = false;
-      setError("Impossible d’enregistrer ce brouillon. Réessayez.");
+      setError("Could not save this draft. Try again.");
       setBusy(false);
     }
   }
@@ -227,16 +227,16 @@ export function Composer({
     const recipients = [fields.to, fields.cc, fields.bcc].map(parseAddresses);
     const invalid = recipients.flatMap((item) => item.invalid);
     if (invalid.length) {
-      setError(`Vérifiez ces adresses : ${invalid.join(", ")}`);
+      setError(`Check these addresses: ${invalid.join(", ")}`);
       return;
     }
     if (!recipients[0]?.addresses.length) {
-      setError("Ajoutez au moins un destinataire.");
-      document.getElementById(toId)?.focus();
+      setError("Add at least one recipient.");
+      toRef.current?.focus();
       return;
     }
     if (uploading) {
-      setError("Attendez la fin de l’envoi des pièces jointes.");
+      setError("Wait for attachments to finish uploading.");
       return;
     }
     if (
@@ -252,15 +252,55 @@ export function Composer({
     working.current = true;
     setBusy(true);
     try {
-      const content = toContent(state.content, fields);
-      await persist(content);
+      await persist(toContent(state.content, fields));
       const id = saved.current.id;
       if (!id) throw new Error("Draft was not saved");
-      onSaved();
-      onSend(id, content);
+      // Undo send: the saved draft waits a few seconds before it goes out.
+      setPendingSend(true);
+      let cancelled = false;
+      toast.notify({
+        message: "Envoi du message…",
+        duration: UNDO_SEND_MS,
+        action: {
+          label: "Annuler",
+          onAction: () => {
+            cancelled = true;
+          },
+        },
+        onClose: () => {
+          if (cancelled) {
+            working.current = false;
+            setBusy(false);
+            setPendingSend(false);
+            return;
+          }
+          void deliver(id);
+        },
+      });
     } catch {
       working.current = false;
-      setError("Impossible d’enregistrer le message avant l’envoi. Réessayez.");
+      setError(
+        "Sending could not be confirmed. Check Sent before trying again.",
+      );
+      setBusy(false);
+    }
+  }
+  async function deliver(id: string) {
+    try {
+      await mailClient.send({ accountId, draftId: id });
+      // Accepted for delivery only: the outbound relay may still refuse it,
+      // and then a delivery report arrives in the inbox.
+      onNotice(
+        "Message envoyé. S’il ne peut pas être distribué, vous recevrez un rapport.",
+      );
+      onSaved();
+      onClose();
+    } catch {
+      working.current = false;
+      setPendingSend(false);
+      setError(
+        "Sending could not be confirmed. Check Sent before trying again.",
+      );
       setBusy(false);
     }
   }
@@ -279,7 +319,7 @@ export function Composer({
       onSaved,
       () => {
         setStatus("");
-        setError("Impossible d’enregistrer ce brouillon. Réessayez.");
+        setError("Could not save this draft. Try again.");
       },
     );
   }
@@ -292,7 +332,7 @@ export function Composer({
       // content, which stays here, again.
       await removeSaved();
       if (isEmpty(fields)) {
-        onNotice("Brouillon supprimé.");
+        onNotice("Draft discarded.");
         onClose();
         return;
       }
@@ -300,7 +340,7 @@ export function Composer({
       onDiscard(restore);
     } catch {
       working.current = false;
-      setError("Impossible de supprimer ce brouillon.");
+      setError("Could not discard this draft.");
       setBusy(false);
     }
   }
@@ -320,9 +360,9 @@ export function Composer({
           { blobId: attachment.blobId, name: file.name, size: file.size },
         ],
       }));
-      setStatus(`${file.name} joint (${formatSize(file.size)})`);
+      setStatus(`${file.name} attached (${formatSize(file.size)})`);
     } catch {
-      setError(`Impossible d’envoyer ${file.name}.`);
+      setError(`Could not upload ${file.name}.`);
     } finally {
       setUploading((count) => count - 1);
     }
@@ -392,8 +432,8 @@ export function Composer({
     return () => controller.abort();
   }, []);
 
-  if (discarded) return null;
-  const title = fields.subject || "Nouveau message";
+  if (discarded || pendingSend) return null;
+  const title = fields.subject || "New message";
   if (minimized)
     return (
       <MinimizedComposer
@@ -416,7 +456,7 @@ export function Composer({
       )}
       <section
         className={`composer ${expanded ? "expanded" : ""} ${dragging ? "dragging" : ""}`}
-        aria-label="Rédaction d’un message"
+        aria-label="Compose message"
         ref={sectionRef}
       >
         <div className="compose-header">
@@ -424,25 +464,21 @@ export function Composer({
           <div>
             <button
               type="button"
-              aria-label="Réduire"
-              title="Réduire"
+              aria-label="Minimize draft"
               onClick={() => onMinimize(true)}
             >
               <Icon name="minimize" size={16} />
             </button>
             <button
               type="button"
-              className="compose-expand"
-              aria-label={expanded ? "Quitter le plein écran" : "Plein écran"}
-              title={expanded ? "Quitter le plein écran" : "Plein écran"}
+              aria-label={expanded ? "Restore size" : "Maximize draft"}
               onClick={() => setExpanded(!expanded)}
             >
               <Icon name={expanded ? "restore" : "maximize"} size={16} />
             </button>
             <button
               type="button"
-              aria-label="Enregistrer et fermer"
-              title="Enregistrer et fermer"
+              aria-label="Save and close draft"
               disabled={busy}
               onClick={() => {
                 void close();
@@ -455,7 +491,7 @@ export function Composer({
         <div className="compose-fields">
           {from && (
             <label className="compose-row compose-from">
-              <span>De</span>
+              <span>From</span>
               <select
                 value={fields.from || from}
                 onChange={(event) =>
@@ -470,7 +506,7 @@ export function Composer({
                   fields.from !== from &&
                   !aliases.some((alias) => alias.address === fields.from) && (
                     <option value={fields.from}>
-                      {fields.from} (indisponible)
+                      {fields.from} (unavailable)
                     </option>
                   )}
                 {aliases
@@ -483,52 +519,63 @@ export function Composer({
               </select>
             </label>
           )}
-          <RecipientField
-            id={`to-${state.key}`}
-            label="À"
-            value={fields.to}
-            onChange={(to) => setFields((value) => ({ ...value, to }))}
-            after={
-              !showCopies && (
-                <button
-                  type="button"
-                  className="compose-copies"
-                  onClick={() => setShowCopies(true)}
-                >
-                  Cc Cci
-                </button>
-              )
-            }
-          />
+          <div className="compose-row">
+            <label htmlFor={`to-${state.key}`}>To</label>
+            <input
+              ref={toRef}
+              id={`to-${state.key}`}
+              value={fields.to}
+              onChange={(event) =>
+                setFields({ ...fields, to: event.target.value })
+              }
+              placeholder="Recipients, separated by commas"
+              autoComplete="email"
+            />
+            {!showCopies && (
+              <button
+                type="button"
+                className="compose-copies"
+                onClick={() => setShowCopies(true)}
+              >
+                Cc Bcc
+              </button>
+            )}
+          </div>
           {showCopies && (
             <>
-              <RecipientField
-                id={`cc-${state.key}`}
-                label="Cc"
-                value={fields.cc}
-                onChange={(cc) => setFields((value) => ({ ...value, cc }))}
-              />
-              <RecipientField
-                id={`bcc-${state.key}`}
-                label="Cci"
-                value={fields.bcc}
-                onChange={(bcc) => setFields((value) => ({ ...value, bcc }))}
-              />
+              <label className="compose-row">
+                <span>Cc</span>
+                <input
+                  value={fields.cc}
+                  onChange={(event) =>
+                    setFields({ ...fields, cc: event.target.value })
+                  }
+                />
+              </label>
+              <label className="compose-row">
+                <span>Bcc</span>
+                <input
+                  value={fields.bcc}
+                  onChange={(event) =>
+                    setFields({ ...fields, bcc: event.target.value })
+                  }
+                />
+              </label>
             </>
           )}
           <label className="compose-row">
-            <span className="visually-hidden">Objet</span>
+            <span className="visually-hidden">Subject</span>
             <input
               className="compose-subject"
               value={fields.subject}
-              placeholder="Objet"
+              placeholder="Subject"
               onChange={(event) =>
                 setFields({ ...fields, subject: event.target.value })
               }
             />
           </label>
           <label className="visually-hidden" htmlFor={`body-${state.key}`}>
-            Corps du message
+            Message body
           </label>
           <textarea
             ref={bodyRef}
@@ -537,7 +584,7 @@ export function Composer({
             onChange={(event) =>
               setFields({ ...fields, textBody: event.target.value })
             }
-            placeholder="Rédigez votre message…"
+            placeholder="Write your message…"
           />
           <AttachmentList
             attachments={fields.attachments}
@@ -558,7 +605,7 @@ export function Composer({
           )}
           {emptyWarning === fields && (
             <p className="compose-error" role="alert">
-              Ce message est vide. L’envoyer quand même ?
+              This message has no text. Send it anyway?
             </p>
           )}
         </div>
@@ -570,12 +617,12 @@ export function Composer({
             }}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
-            {emptyWarning === fields ? "Envoyer quand même" : "Envoyer"}{" "}
+            {emptyWarning === fields ? "Send anyway" : "Send"}{" "}
             <Icon name="send" size={16} />
           </Button>
-          <label className="compose-tool" title="Joindre des fichiers">
+          <label className="compose-tool" title="Attach files">
             <Icon name="paperclip" />
-            <span className="visually-hidden">Joindre des fichiers</span>
+            <span className="visually-hidden">Attach files</span>
             <input
               type="file"
               multiple
@@ -596,8 +643,8 @@ export function Composer({
               void discard();
             }}
             disabled={busy}
-            aria-label="Supprimer le brouillon"
-            title="Supprimer le brouillon"
+            aria-label="Discard draft"
+            title="Discard draft"
           >
             <Icon name="trash" />
           </button>
@@ -605,7 +652,7 @@ export function Composer({
         {dragging && (
           <div className="compose-drop" aria-hidden="true">
             <Icon name="paperclip" size={28} />
-            Déposez les fichiers à joindre
+            Drop files to attach
           </div>
         )}
       </section>

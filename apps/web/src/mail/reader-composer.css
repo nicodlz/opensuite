@@ -1,0 +1,312 @@
+/* Reader and composer: black-and-white, phone-first, 48px touch targets. */
+.reading-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+}
+.reading-toolbar .tool-button:focus-visible,
+.om-attachment button:focus-visible,
+.om-fold:focus-visible,
+.om-addressing-toggle:focus-visible,
+.om-collapse:focus-visible,
+.om-chip button:focus-visible,
+.om-recipient input:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.om-swipe {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.om-swipe > .reading-scroll {
+  animation: om-enter 180ms ease-out;
+}
+@keyframes om-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.om-message-header {
+  align-items: flex-start;
+}
+.om-sender {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.om-sender strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.om-sender time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.om-addressing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.om-addressing-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.om-addressing-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.om-addressing-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.om-addressing-details dt {
+  color: var(--muted);
+}
+.om-addressing-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.om-collapse {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.om-collapse:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.om-collapsed-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+.om-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.om-fold-count {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border: 1px solid var(--foreground);
+  border-radius: 999px;
+  font-weight: 600;
+}
+.om-attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.om-attachment {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.om-attachment button {
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.om-attachment button:hover {
+  background: var(--surface-muted);
+}
+.om-attachment-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.om-attachment-kind {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--surface);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.om-attachment-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.om-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.om-attachment-text small {
+  color: var(--muted);
+}
+.om-attachment-download {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  border-left: 1px solid var(--border) !important;
+}
+.attachment-preview {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  max-height: 70dvh;
+  overflow: auto;
+}
+.attachment-preview img {
+  max-width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+.attachment-preview iframe {
+  width: 100%;
+  height: 68dvh;
+  border: 0;
+}
+.attachment-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.om-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--foreground);
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--surface);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.om-reply-bar .button {
+  min-height: 44px;
+  border-radius: 999px;
+}
+
+/* Phone: full-width reader, sticky bottom reply bar, 48px targets. */
+@media (max-width: 900px) {
+  .reading-toolbar {
+    gap: 0;
+    min-height: 56px;
+    padding: 4px calc(4px + env(safe-area-inset-right)) 4px
+      calc(4px + env(safe-area-inset-left));
+  }
+  .reading-toolbar .tool-button {
+    width: 48px;
+    height: 48px;
+  }
+  .reading-toolbar .toolbar-group {
+    padding-right: 0;
+    margin-right: 0;
+    border-right: 0;
+  }
+  .reading-scroll {
+    padding: 16px 0 0;
+  }
+  .reading-subject {
+    padding: 0 16px;
+  }
+  .reading-subject h2 {
+    font-size: 21px;
+  }
+  .om-message {
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
+  .om-attachments {
+    grid-template-columns: 1fr;
+  }
+  .om-reply-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 8px;
+    margin: 0;
+    padding: 8px calc(12px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .om-reply-bar .button {
+    justify-content: center;
+    min-height: 48px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .om-swipe > .reading-scroll {
+    animation: none;
+  }
+}
