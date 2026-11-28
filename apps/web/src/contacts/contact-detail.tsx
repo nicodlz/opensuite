@@ -25,6 +25,12 @@ export function ContactDetail({
   const { notify } = useToast();
   const name = displayName(contact);
   const [email] = contact.emails;
+  // Phone numbers come from the contract's JSContact map (read-only here).
+  const phones = Object.entries(contact.phones ?? {}).map(([id, phone]) => ({
+    id,
+    number: phone.number,
+    label: typeof phone["label"] === "string" ? phone["label"] : undefined,
+  }));
   const labels = books.filter((book) => contact.addressBookIds.includes(book.id));
   function copy(value: string) {
     void navigator.clipboard.writeText(value).then(
@@ -97,6 +103,22 @@ export function ContactDetail({
                   {address}
                 </a>
                 <button type="button" className="mono-icon-button" aria-label={`Copier ${address}`} title="Copier" onClick={() => copy(address)}>
+                  <Glyph name="copy" size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {phones.length > 0 && (
+          <ul className="contact-emails" aria-label="Téléphones">
+            {phones.map(({ id, number, label }) => (
+              <li key={id}>
+                <Glyph name="person" />
+                <a href={`tel:${number.replaceAll(/[^\d+]/g, "")}`} className="selectable">
+                  {number}
+                  {label ? <span className="contact-muted"> · {label}</span> : null}
+                </a>
+                <button type="button" className="mono-icon-button" aria-label={`Copier ${number}`} title="Copier" onClick={() => copy(number)}>
                   <Glyph name="copy" size={18} />
                 </button>
               </li>

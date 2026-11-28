@@ -45,6 +45,10 @@ let contacts: Contact[] = people.map(([name, emails], index) => ({
   name,
   emails,
   addressBookIds: [index % 3 === 0 ? "work" : "personal"],
+  // Synthetic numbers (French fiction range) so phone fields show up.
+  ...(index % 2 === 0
+    ? { phones: { p1: { number: `+33 6 39 98 ${String(10 + index).padStart(2, "0")} 00`, label: "mobile" } } }
+    : {}),
 }));
 let version = 1;
 const state = () => `s${version}`;
