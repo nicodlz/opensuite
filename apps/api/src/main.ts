@@ -112,9 +112,13 @@ const push = await configurePush(
   authConfig.value.publicOrigin,
   () =>
     process.stderr.write(
-      `${JSON.stringify({ level: "warn", msg: "VAPID secrets unavailable or invalid; push disabled" })}\n`,
+      `${JSON.stringify({ level: "warn", msg: "VAPID secrets unavailable or invalid; Web Push disabled" })}\n`,
     ),
   (event) => logPushFailure(event),
+  () =>
+    process.stderr.write(
+      `${JSON.stringify({ level: "warn", msg: "FCM service account unavailable or invalid; Android push disabled" })}\n`,
+    ),
 );
 const pushCleanup = createPushStore(database.value);
 const readiness = createReadinessService({

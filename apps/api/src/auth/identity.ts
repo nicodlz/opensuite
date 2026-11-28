@@ -17,6 +17,8 @@ import {
  * explicit prefix with its own secure-cookie switch off and Secure forced.
  */
 export const authCookiePrefix = "__Host-opensuite";
+/** Sliding session lifetime; Better Auth's default is 7 days. */
+const sessionLifetimeSeconds = 30 * 24 * 60 * 60;
 
 /** Trusted composition supplies an adapter and lifecycle callbacks. */
 export interface IdentityDependencies {
@@ -55,6 +57,12 @@ export const createIdentity = (dependencies: IdentityDependencies) => {
         disableSignUp,
         minPasswordLength: 12,
         autoSignIn: false,
+      },
+      // One sign-in lasts while the account is used: each day of use renews
+      // the session (and its cookie) for another 30 days.
+      session: {
+        expiresIn: sessionLifetimeSeconds,
+        updateAge: 24 * 60 * 60,
       },
       // Sibling applications receive the signed-in session through a
       // single-use, one-minute token; cookies stay host-only on each origin.
@@ -115,6 +123,17 @@ export const createIdentity = (dependencies: IdentityDependencies) => {
   const publicIdentity = build(true);
   return {
     ...internal,
+    /**
+     * Session of an API request, without renewal: only GET
+     * /api/auth/get-session renews, because its response carries the
+     * renewed cookie. Renewing here would extend the session in the database
+     * while the client's cookie kept its old Max-Age and expired first.
+     */
+    sessionForRequest: (headers: Headers) =>
+      internal.api.getSession({
+        headers,
+        query: { disableCookieCache: true, disableRefresh: true },
+      }),
     claimSignUpWithId: (
       userId: string,
       body: { name: string; email: string; password: string },

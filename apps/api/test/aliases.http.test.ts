@@ -1052,6 +1052,122 @@ describe("alias API", () => {
   });
 });
 
+const register = (user: string, payload: object) =>
+  app.inject({
+    method: "POST",
+    url: "/push/devices/register",
+    headers: headers(user),
+    payload,
+  });
+describe("native push devices", () => {
+  const token = `${"c".repeat(22)}:APA91b${"N".repeat(140)}`;
+  const device = {
+    app: "esuno",
+    platform: "android",
+    token,
+    products: ["mail", "calendar"],
+    timeZone: "Europe/Paris",
+  };
+  const rows = () =>
+    db.pushSubscription.findMany({
+      where: { endpoint: { contains: token } },
+      orderBy: { endpoint: "asc" },
+      select: { userId: true, endpoint: true, userAgent: true },
+    });
+  const unregister = (user: string) =>
+    app.inject({
+      method: "POST",
+      url: "/push/devices/unregister",
+      headers: headers(user),
+      payload: { token },
+    });
+  it("stores one subscription per product and follows the phone's account", async () => {
+    expect((await register("alice", device)).statusCode).toBe(200);
+    expect(await rows()).toEqual([
+      {
+        userId: "alice",
+        endpoint: `fcm:calendar:${token}`,
+        userAgent: "EsunoApp/esuno/android",
+      },
+      {
+        userId: "alice",
+        endpoint: `fcm:mail:${token}`,
+        userAgent: "EsunoApp/esuno/android",
+      },
+    ]);
+    expect(
+      (await db.user.findUniqueOrThrow({ where: { id: "alice" } }))
+        .calendarTimeZone,
+    ).toBe("Europe/Paris");
+    // Re-registering replaces the products instead of adding to them.
+    expect(
+      (await register("alice", { ...device, products: ["drive"] })).statusCode,
+    ).toBe(200);
+    expect((await rows()).map((row) => row.endpoint)).toEqual([
+      `fcm:drive:${token}`,
+    ]);
+    // Bob signs in on the same phone: Alice's notifications stop reaching it.
+    expect(
+      (await register("bob", { ...device, app: "mail", products: ["mail"] }))
+        .statusCode,
+    ).toBe(200);
+    expect(await rows()).toEqual([
+      {
+        userId: "bob",
+        endpoint: `fcm:mail:${token}`,
+        userAgent: "EsunoApp/mail/android",
+      },
+    ]);
+  });
+  it("delivers through the same dispatcher as Web Push", async () => {
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/push/test",
+          headers: headers("bob"),
+          payload: { product: "mail" },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await db.pushSubscription.findUniqueOrThrow({
+          where: { endpoint: `fcm:mail:${token}` },
+        })
+      ).lastSuccessAt,
+    ).not.toBeNull();
+  });
+  it("refuses invalid registrations and anonymous calls", async () => {
+    const refused = await Promise.all(
+      [
+        { ...device, products: ["mail", "mail"] },
+        { ...device, platform: "ios" },
+        { ...device, token: "short" },
+        { ...device, token: `${token}/../x` },
+        { ...device, app: "music" },
+        { ...device, extra: true },
+      ].map(async (payload) => (await register("alice", payload)).statusCode),
+    );
+    expect(refused).toEqual([400, 400, 400, 400, 400, 400]);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/push/devices/register",
+          headers: { origin },
+          payload: device,
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
+  it("lets only the device's account unregister it", async () => {
+    expect((await unregister("alice")).statusCode).toBe(200);
+    expect(await rows()).toHaveLength(1);
+    expect((await unregister("bob")).statusCode).toBe(200);
+    expect(await rows()).toHaveLength(0);
+  });
+});
 describe("push API", () => {
   const endpoint = "https://fcm.googleapis.com/test-http";
   const body = {

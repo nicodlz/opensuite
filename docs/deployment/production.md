@@ -928,6 +928,21 @@ fence the old VPS and use the isolated [restore procedure](../operations/backup.
 never restore over live object prefixes. Keep backups and provider state until
 recovery and mail flow are verified.
 
+## Android push (FCM)
+
+The Esuno Android apps receive notifications through Firebase Cloud Messaging.
+Set `FCM_SERVICE_ACCOUNT_FILE` in `.env` to the host path of the Firebase
+service account key (Project settings, Service accounts, "Generate new private
+key"), mode `0440`, readable by uid 1000; Compose mounts it read-only into the
+API. Outbound HTTPS to `oauth2.googleapis.com` and `fcm.googleapis.com` must
+be allowed. Without the file, or with an invalid one, the API logs a warning
+and only Android push is disabled. The apps register at
+`POST /api/push/devices/register`; their devices are ordinary push
+subscriptions (`fcm:<product>:<token>`), so the mail notifier, calendar
+reminders, the privacy setting and per-session cleanup apply to them. To
+rotate the key, create a new one, replace the file, restart the API and delete
+the old key in the Google Cloud console.
+
 ## Web Push keys
 
 The `secrets` service creates a P-256 VAPID key pair once in the persistent

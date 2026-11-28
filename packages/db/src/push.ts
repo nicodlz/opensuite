@@ -10,6 +10,20 @@ type Subscription = {
   userAgent: string;
   timeZone?: string | undefined;
 };
+const products: Product[] = ["mail", "calendar", "drive"];
+/**
+ * A native app installation is stored as one subscription per product with
+ * an `fcm:<product>:<token>` endpoint, so the dispatcher's deduplication,
+ * privacy, back-off and session cleanup apply to it unchanged.
+ */
+const nativeEndpoint = (product: Product, token: string) =>
+  `fcm:${product}:${token}`;
+type Device = {
+  app: string;
+  token: string;
+  products: Product[];
+  timeZone?: string | undefined;
+};
 export function createPushStore(db: PrismaClient, publicKey?: string) {
   const fingerprint =
     publicKey === undefined
@@ -122,6 +136,69 @@ export function createPushStore(db: PrismaClient, publicKey?: string) {
     async unsubscribe(userId: string, product: Product, endpoint: string) {
       await db.pushSubscription.deleteMany({
         where: { userId, product, endpoint },
+      });
+    },
+    /**
+     * Replaces every subscription of this installation token, also one left
+     * by another account signed in earlier on the same phone.
+     */
+    async registerDevice(
+      userId: string,
+      device: Device,
+      sessionId?: string,
+    ): Promise<boolean> {
+      return db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        await tx.pushSubscription.deleteMany({
+          where: {
+            endpoint: {
+              in: products.map((product) =>
+                nativeEndpoint(product, device.token),
+              ),
+            },
+          },
+        });
+        if (
+          (await tx.pushSubscription.count({ where: { userId } })) +
+            device.products.length >
+          20
+        )
+          return false;
+        if (device.products.length)
+          await tx.pushSubscription.createMany({
+            data: device.products.map((product) => ({
+              userId,
+              product,
+              endpoint: nativeEndpoint(product, device.token),
+              p256dh: "",
+              auth: "",
+              userAgent: `EsunoApp/${device.app}/android`,
+              vapidFingerprint: fingerprint,
+              sessionId: sessionId ?? null,
+            })),
+          });
+        if (device.products.includes("calendar") && device.timeZone) {
+          const changed = await tx.user.updateMany({
+            where: { id: userId, calendarTimeZone: { not: device.timeZone } },
+            data: { calendarTimeZone: device.timeZone },
+          });
+          if (changed.count)
+            await tx.calendarReminderSync.updateMany({
+              where: { userId },
+              data: { lastSyncedAt: null },
+            });
+        }
+        return true;
+      });
+    },
+    async unregisterDevice(userId: string, token: string) {
+      await db.pushSubscription.deleteMany({
+        where: {
+          userId,
+          endpoint: {
+            in: products.map((product) => nativeEndpoint(product, token)),
+          },
+        },
       });
     },
     async unsubscribeSession(userId: string, sessionId: string) {

@@ -280,10 +280,7 @@ export const createAuthRuntime = (
       mailDomain: config.mailDomain,
       isMailDomain,
       actor: async (headers: Headers) => {
-        const session = await identity.api.getSession({
-          headers,
-          query: { disableCookieCache: true },
-        });
+        const session = await identity.sessionForRequest(headers);
         if (session === null) return null;
         const allowed = await store.sessionAllowed(session.user.id);
         if (allowed.isErr() || !allowed.value) return null;

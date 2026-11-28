@@ -172,6 +172,7 @@ services:
       STALWART_MANAGEMENT_CLIENT_IP: ${MAIL_MANAGEMENT_API_IP:-172.30.248.10}
       VAPID_PUBLIC_KEY_FILE: /run/opensuite/vapid/public
       VAPID_PRIVATE_KEY_FILE: /run/opensuite/vapid/private
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:+/run/opensuite/fcm-service-account}
       AUTH_SECRET_FILE: /run/opensuite/auth/password
       MAILBOX_KEY_FILE: /run/opensuite/mailbox-key/password
       STALWART_MANAGEMENT_PASSWORD_FILE: /run/opensuite/stalwart-management/password
@@ -208,6 +209,10 @@ services:
       - type: bind
         source: ${DOMAINS_SES_CREDENTIALS_FILE:-/dev/null}
         target: /run/opensuite/domain-ses-credentials
+        read_only: true
+      - type: bind
+        source: ${FCM_SERVICE_ACCOUNT_FILE:-/dev/null}
+        target: /run/opensuite/fcm-service-account
         read_only: true
       - type: volume
         source: secrets
