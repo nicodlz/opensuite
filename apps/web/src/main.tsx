@@ -28,7 +28,6 @@ import { activeLayout, redirectFor, rewriteFor } from "./origins.ts";
 import { ExportPage, MailWithExport } from "./export/mail-entry.tsx";
 import { BillingSettings } from "./billing/settings.tsx";
 import { SubscribePage, WelcomePage } from "./billing/public.tsx";
-import { ProductPlaceholder } from "./shell/admin-pages.tsx";
 import { AdminShell, StatusScreen } from "./shell/admin-shell.tsx";
 import { PageLoading } from "./shell/app-shell.tsx";
 import { useDocumentTitle } from "./ui/document-title.ts";
@@ -53,6 +52,11 @@ const DrivePage = lazy(() =>
 const CalendarPage = lazy(() =>
   import("./calendar/calendar-page.tsx").then((module) => ({
     default: module.CalendarPage,
+  })),
+);
+const ContactsPage = lazy(() =>
+  import("./contacts/contacts-page.tsx").then((module) => ({
+    default: module.ContactsPage,
   })),
 );
 const VaultPage = lazy(() =>
@@ -266,9 +270,9 @@ const contactsRoute = createRoute({
   path: "/contacts",
   component: () => (
     <Protected>
-      <AdminShell product="contacts">
-        <ProductPlaceholder name="Contacts" />
-      </AdminShell>
+      <Lazy>
+        <ContactsPage />
+      </Lazy>
     </Protected>
   ),
 });
