@@ -30,7 +30,9 @@ async function openMail(page: Page) {
       localStorage.setItem("opensuite-theme", "system");
   });
   await page.goto("/mail");
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
 }
 const escape = (text: string) => text.replaceAll(/[()]/g, "\\$&");
 /** Opens the conversation whose subject is exactly `subject`. */
@@ -51,28 +53,28 @@ const notice = (page: Page) =>
   page.locator(".toast-viewport [aria-live='polite']");
 const folder = (page: Page, name: string) =>
   page
-    .getByRole("navigation", { name: "Mail folders" })
+    .getByRole("navigation", { name: "Dossiers" })
     .getByRole("button", { name: new RegExp(`^${name}`) });
 async function expectResponsesSent(page: Page, subjects: string[]) {
-  await folder(page, "Sent").click();
-  await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await folder(page, "Envoyés").click();
+  await expect(page.getByRole("heading", { name: "Envoyés" })).toBeVisible();
   // Wait for the list or its empty state, not the folder heading alone.
   await expect(
     page
       .locator(".thread-subject")
       .first()
-      .or(page.getByText("Nothing in Sent.")),
+      .or(page.getByText("Aucun message envoyé")),
   ).toBeVisible();
   await expect(
     page.locator(".thread-subject", { hasText: /Invitation response:/ }),
   ).toHaveText(subjects);
-  await folder(page, "Inbox").click();
+  await folder(page, "Boîte de réception").click();
 }
 /** The iCalendar REPLY attached to the sent response `subject`, and its recipients. */
 async function sentReply(page: Page, subject: string) {
-  await folder(page, "Sent").click();
+  await folder(page, "Envoyés").click();
   await openThread(page, subject);
-  const reader = page.getByRole("region", { name: "Reading pane" });
+  const reader = page.getByRole("region", { name: "Volet de lecture" });
   const recipients = await reader
     .locator(".message-recipients")
     .first()
@@ -82,7 +84,7 @@ async function sentReply(page: Page, subject: string) {
     reader.getByRole("button", { name: /reply\.ics/ }).click(),
   ]);
   const calendar = await readFile(await download.path(), "utf8");
-  await folder(page, "Inbox").click();
+  await folder(page, "Boîte de réception").click();
   return { recipients, calendar };
 }
 async function respond(card: Locator, action: string) {
@@ -134,7 +136,7 @@ test("a Google invitation is shown, answered and added to Calendar", async ({
   await expectResponsesSent(page, ["Invitation response: accepted"]);
   // The response is an iTIP REPLY for this event, sent to its organizer.
   const reply = await sentReply(page, "Invitation response: accepted");
-  expect(reply.recipients).toBe("To lena@studio.example.test");
+  expect(reply.recipients).toBe("À lena@studio.example.test");
   for (const line of [
     "METHOD:REPLY",
     "UID:6pq3sync0@google.com",

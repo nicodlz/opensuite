@@ -85,7 +85,9 @@ test("offers the optional assistant once on first use", async ({ page }) => {
   await offer.getByRole("button", { name: "Not now" }).click();
   await expect(offer).toBeHidden();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.evaluate(() => localStorage.clear());
@@ -101,11 +103,15 @@ test("an account with migrations is not offered the assistant", async ({
   page,
 }) => {
   await page.goto("/mail");
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.goto("/settings/migration");
   await expect(page.getByRole("link", { name: /Mail archive/ })).toBeVisible();
   await page.getByRole("link", { name: "Mail", exact: true }).first().click();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -113,7 +119,9 @@ test("the assistant is reachable from the account menu and every settings page",
   page,
 }) => {
   await page.goto("/mail");
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Migration" }).click();
   await expect(
@@ -187,7 +195,9 @@ test("imports a mail archive after destinations and limits, across navigation", 
     page.getByRole("progressbar", { name: "Progress" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Mail", exact: true }).first().click();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.goBack();
   await expect(status(page)).toHaveText("Completed");
   await expect(counts(page)).toContainText("3 Imported");

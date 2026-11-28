@@ -514,8 +514,9 @@ body:has(.compose-dock .composer) .toast-viewport {
   }
   .recipient-chip button,
   .compose-attachments li button {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+    margin: -4px -4px -4px 0;
   }
   .recipient-chip {
     height: 36px;

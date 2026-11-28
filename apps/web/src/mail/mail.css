@@ -1175,6 +1175,9 @@
   .thread-select {
     width: 64px;
   }
+  .list-check-target {
+    height: 48px;
+  }
   .draft-row button {
     min-height: 72px;
   }

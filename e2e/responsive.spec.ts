@@ -138,7 +138,7 @@ const conversation = (page: Page, name: string) =>
 const subject = (page: Page) =>
   page.getByRole("heading", { name: "A little update for Friday" });
 const composer = (page: Page) =>
-  page.getByRole("region", { name: "Compose message" });
+  page.getByRole("region", { name: "Rédaction d’un message" });
 const notice = (page: Page) =>
   page.locator(".toast-viewport [aria-live='polite']");
 const chip = (page: Page, title: string) =>
@@ -157,9 +157,9 @@ test.describe("Mail on a phone", () => {
     expect(await smallTargets(page.locator(".list-heading"))).toEqual([]);
     // No keyboard to use the shortcuts with.
     await expect(
-      page.getByRole("button", { name: "Keyboard shortcuts" }),
+      page.getByRole("button", { name: "Raccourcis clavier" }),
     ).toBeHidden();
-    const fab = page.getByRole("button", { name: "New message" });
+    const fab = page.getByRole("button", { name: "Nouveau message" });
     await expect(fab).toBeVisible();
 
     await conversation(page, "Maya Chen").tap();
@@ -167,35 +167,39 @@ test.describe("Mail on a phone", () => {
     expect(page.url()).toMatch(/\/mail$/);
     // New message would cover Reply; Reply stays at hand at the bottom.
     await expect(fab).toBeHidden();
-    const reply = page.getByRole("button", { name: "Reply", exact: true });
+    const reply = page.getByRole("button", { name: "Répondre", exact: true });
     await expect(reply).toBeInViewport({ ratio: 1 });
     expect(await smallTargets(page.locator(".reading-toolbar"))).toEqual([]);
     expect(await smallTargets(page.locator(".reply-actions"))).toEqual([]);
     await expectNoSidewaysScroll(page);
-    // Actions that do not fit are in More.
+    // Actions that do not fit are in a bottom sheet.
     await expect(
-      page.getByRole("button", { name: "Mark unread" }),
+      page.getByRole("button", { name: "Déplacer vers" }),
     ).toBeHidden();
-    await page.getByRole("button", { name: "More actions" }).tap();
+    await page.getByRole("button", { name: "Plus d’actions" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Actions" });
+    await expect(sheet.getByRole("button", { name: "Envoyés" })).toBeVisible();
     await expect(
-      page.getByRole("menuitem", { name: "Mark unread" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("menuitem", { name: "Newer conversation" }),
-    ).toHaveAttribute("aria-disabled", "true");
+      sheet.getByRole("button", { name: "Conversation plus récente" }),
+    ).toBeDisabled();
+    expect(await smallTargets(sheet)).toEqual([]);
+    await axe(page);
     await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
     await axe(page);
 
     await reply.tap();
     const draft = composer(page);
-    await expect(draft.getByLabel("Message body")).toBeFocused();
-    const box = await draft.boundingBox();
-    expect(box).toMatchObject({ x: 0, y: 0, ...phone });
+    await expect(draft.getByLabel("Corps du message")).toBeFocused();
+    // The draft rises from the bottom, then covers the screen.
+    await expect
+      .poll(() => draft.boundingBox())
+      .toMatchObject({ x: 0, y: 0, ...phone });
     // What the draft covers is out of reach, and it is already full screen.
     await expect(page.locator(".shell-topbar")).toBeHidden();
     await expect(subject(page)).toBeHidden();
     await expect(
-      draft.getByRole("button", { name: "Maximize draft" }),
+      draft.getByRole("button", { name: "Plein écran" }),
     ).toBeHidden();
     expect(await smallTargets(draft)).toEqual([]);
     await axe(page);
@@ -203,7 +207,7 @@ test.describe("Mail on a phone", () => {
     // Back minimizes the draft, then closes the conversation, in Mail.
     await page.goBack();
     await expect(
-      composer(page).getByRole("button", { name: "Restore draft" }),
+      composer(page).getByRole("button", { name: "Agrandir" }),
     ).toBeVisible();
     await expect(subject(page)).toBeVisible();
     await page.goBack();
@@ -212,10 +216,10 @@ test.describe("Mail on a phone", () => {
     expect(page.url()).toMatch(/\/mail$/);
 
     // The draft comes back full screen; closing it saves it.
-    await composer(page).getByRole("button", { name: "Restore draft" }).tap();
-    await expect(composer(page).getByLabel("Message body")).toBeVisible();
+    await composer(page).getByRole("button", { name: "Agrandir" }).tap();
+    await expect(composer(page).getByLabel("Corps du message")).toBeVisible();
     await composer(page)
-      .getByRole("button", { name: "Save and close draft" })
+      .getByRole("button", { name: "Enregistrer et fermer" })
       .tap();
     await expect(composer(page)).toHaveCount(0);
     await expect(fab).toBeVisible();
@@ -228,11 +232,11 @@ test.describe("Mail on a phone", () => {
     const start = await page.evaluate(() => history.length);
     await conversation(page, "Maya Chen").tap();
     await expect(subject(page)).toBeVisible();
-    await page.getByRole("button", { name: "Back", exact: true }).tap();
+    await page.getByRole("button", { name: "Retour", exact: true }).tap();
     await expect(conversation(page, "Maya Chen")).toBeVisible();
     await conversation(page, "Alex Rivera").tap();
-    await page.getByRole("button", { name: "Archive", exact: true }).tap();
-    await expect(notice(page)).toContainText("Conversation archived.");
+    await page.getByRole("button", { name: "Archiver", exact: true }).tap();
+    await expect(notice(page)).toContainText("Conversation archivée.");
     await expect(conversation(page, "Alex Rivera")).toHaveCount(0);
     // Back now leaves Mail: no closed panel is waiting in the history.
     await expect.poll(() => hasLayer(page)).toBe(false);
@@ -255,6 +259,9 @@ test.describe("Mail on a phone", () => {
     // Over to Calendar with a conversation open, then back to Mail.
     await conversation(page, "Maya Chen").tap();
     await expect(subject(page)).toBeVisible();
+    // The reader covers the top bar on a phone: the drawer opens with a
+    // swipe from the left edge, or from the list.
+    await page.getByRole("button", { name: "Retour", exact: true }).tap();
     await page.getByRole("button", { name: "Open navigation" }).tap();
     await page
       .getByRole("navigation", { name: "Switch product" })
@@ -274,20 +281,20 @@ test.describe("Mail on a phone", () => {
   }) => {
     await page.setViewportSize(landscape);
     await page.goto("/mail");
-    await page.getByRole("button", { name: "New message" }).tap();
+    await page.getByRole("button", { name: "Nouveau message" }).tap();
     const draft = composer(page);
-    await draft.getByRole("button", { name: "Cc Bcc" }).tap();
+    await draft.getByRole("button", { name: "Cc Cci" }).tap();
     const fields = draft.locator(".compose-fields");
     expect(
       await fields.evaluate(
         (element) => element.scrollHeight > element.clientHeight,
       ),
     ).toBe(true);
-    const body = draft.getByLabel("Message body");
+    const body = draft.getByLabel("Corps du message");
     await body.tap();
     await body.fill("Hello from a short screen");
     await expect(body).toBeInViewport();
-    const send = draft.getByRole("button", { name: "Send" });
+    const send = draft.getByRole("button", { name: "Envoyer" });
     await expectInWindow(page, send);
     expect(await bottomOf(fields)).toBeLessThanOrEqual(
       (await draft.locator(".compose-footer").boundingBox())?.y ?? 0,
@@ -295,7 +302,7 @@ test.describe("Mail on a phone", () => {
     // An error below the fields is reachable too.
     await send.tap();
     const error = draft.getByRole("alert");
-    await expect(error).toHaveText("Add at least one recipient.");
+    await expect(error).toHaveText("Ajoutez au moins un destinataire.");
     await error.scrollIntoViewIfNeeded();
     await expect(error).toBeInViewport();
   });
@@ -306,9 +313,11 @@ test.describe("Mail on a phone", () => {
     // The whole avatar column selects, not only the small checkbox.
     await row.locator(".thread-select").tap({ position: { x: 29, y: 70 } });
     await expect(
-      row.getByRole("checkbox", { name: "Select conversation" }),
+      row.getByRole("checkbox", {
+        name: "Sélectionner la conversation de Maya Chen",
+      }),
     ).toBeChecked();
-    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(page.getByText("1 sélectionnée")).toBeVisible();
     expect(await smallTargets(page.locator(".bulk-actions"))).toEqual([]);
     await expect(subject(page)).toBeHidden();
   });
@@ -319,18 +328,18 @@ test.describe("Mail on a phone", () => {
     const keyboard = await syntheticKeyboard(page);
     await page.goto("/mail");
     await expect(conversation(page, "Maya Chen")).toBeVisible();
-    const fab = page.getByRole("button", { name: "New message" });
+    const fab = page.getByRole("button", { name: "Nouveau message" });
     await keyboard(340);
     // The floating button would sit on the keyboard.
     await expect(fab).toBeHidden();
     await keyboard(0);
     await fab.tap();
-    await composer(page).getByLabel("To").tap();
+    await composer(page).getByLabel("À", { exact: true }).tap();
     await keyboard(340);
     await expect
       .poll(async () => (await composer(page).boundingBox())?.height)
       .toBe(phone.height - 340);
-    const send = composer(page).getByRole("button", { name: "Send" });
+    const send = composer(page).getByRole("button", { name: "Envoyer" });
     const box = await send.boundingBox();
     expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(
       phone.height - 340,
@@ -357,16 +366,14 @@ for (const [name, viewport] of [
       await expect(subject(page)).toBeVisible();
       await expectNoSidewaysScroll(page);
       expect(await smallTargets(page.locator(".reading-toolbar"))).toEqual([]);
-      await page.getByRole("button", { name: "Reply", exact: true }).tap();
+      await page.getByRole("button", { name: "Répondre", exact: true }).tap();
       // Full screen in both orientations, with Send in view.
-      expect(await composer(page).boundingBox()).toMatchObject({
-        x: 0,
-        y: 0,
-        ...viewport,
-      });
+      await expect
+        .poll(() => composer(page).boundingBox())
+        .toMatchObject({ x: 0, y: 0, ...viewport });
       await expectInWindow(
         page,
-        composer(page).getByRole("button", { name: "Send" }),
+        composer(page).getByRole("button", { name: "Envoyer" }),
       );
       await expectNoSidewaysScroll(page);
     });
@@ -382,12 +389,12 @@ test.describe("Mail on a tablet", () => {
     await conversation(page, "Maya Chen").tap();
     await expect(subject(page)).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Mark unread" }),
+      page.getByRole("button", { name: "Marquer comme non lu" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Older conversation" }),
+      page.getByRole("button", { name: "Conversation plus ancienne" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Reply", exact: true }).tap();
+    await page.getByRole("button", { name: "Répondre", exact: true }).tap();
     const box = await composer(page).boundingBox();
     expect(box?.width).toBeLessThan(tablet.width);
     await expect(page.locator(".shell-topbar")).toBeVisible();
@@ -414,20 +421,20 @@ test.describe("Mail on a desktop", () => {
     await expect(conversation(page, "Maya Chen")).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(start);
     await expect(
-      page.getByRole("button", { name: "More actions" }),
+      page.getByRole("button", { name: "Plus d’actions" }),
     ).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "Mark unread" }),
+      page.getByRole("button", { name: "Marquer comme non lu" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Back", exact: true }),
+      page.getByRole("button", { name: "Retour", exact: true }),
     ).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "Keyboard shortcuts" }),
+      page.getByRole("button", { name: "Raccourcis clavier" }),
     ).toBeVisible();
     await page.keyboard.press("c");
     const draft = composer(page);
-    await expect(draft.getByLabel("To")).toBeFocused();
+    await expect(draft.getByLabel("À", { exact: true })).toBeFocused();
     expect((await draft.boundingBox())?.width).toBeLessThan(800);
     await expect(page.locator(".shell-topbar")).toBeVisible();
   });
@@ -445,7 +452,7 @@ test.describe("Mail on a desktop", () => {
     await expect(conversation(page, "Maya Chen")).toBeVisible();
     await page.setViewportSize(phone);
     await expect(subject(page)).toBeVisible();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Retour", exact: true }).click();
     await page.getByRole("button", { name: "Open navigation" }).click();
     const drawer = page.getByRole("dialog", { name: "Mail navigation" });
     await expect(drawer).toBeVisible();
@@ -633,6 +640,8 @@ for (const theme of ["light", "dark"] as const)
         await conversation(page, "Maya Chen").tap();
         await expect(subject(page)).toBeVisible();
         await axe(page);
+        if (name === "phone")
+          await page.getByRole("button", { name: "Retour", exact: true }).tap();
         await page.getByRole("button", { name: "Open navigation" }).tap();
         await expect(
           page.getByRole("dialog", { name: "Mail navigation" }),

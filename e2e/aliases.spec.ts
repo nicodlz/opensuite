@@ -472,20 +472,28 @@ test("recipient badge and reply sender use a matching alias", async ({
   await page.goto("/mail");
   await page.getByRole("button", { name: /Maya Chen/ }).click();
   await expect(
-    page.getByText("Matched recipient alias: friday@example.test (Ready)"),
+    page.getByText("Alias destinataire reconnu : friday@example.test (Ready)"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
-  const composer = page.getByRole("region", { name: "Compose message" });
-  await expect(composer.getByLabel("From")).toHaveValue("friday@example.test");
-  await composer.getByLabel("From").selectOption("you@example.test");
-  await composer.getByLabel("From").selectOption("friday@example.test");
-  await composer.getByLabel("Message body").fill("Thanks!");
-  await composer.getByRole("button", { name: "Save and close draft" }).click();
-  await page.getByRole("button", { name: /Drafts/ }).click();
+  await page.getByRole("button", { name: "Répondre", exact: true }).click();
+  const composer = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(composer.getByLabel("De", { exact: true })).toHaveValue(
+    "friday@example.test",
+  );
+  await composer
+    .getByLabel("De", { exact: true })
+    .selectOption("you@example.test");
+  await composer
+    .getByLabel("De", { exact: true })
+    .selectOption("friday@example.test");
+  await composer.getByLabel("Corps du message").fill("Thanks!");
+  await composer.getByRole("button", { name: "Enregistrer et fermer" }).click();
+  await page.getByRole("button", { name: /Brouillons/ }).click();
   await page
     .getByRole("button", { name: /A little update for Friday/ })
     .click();
-  await expect(composer.getByLabel("From")).toHaveValue("friday@example.test");
+  await expect(composer.getByLabel("De", { exact: true })).toHaveValue(
+    "friday@example.test",
+  );
 });
 test("alias service errors do not interrupt Mail or replies", async ({
   page,
@@ -506,9 +514,11 @@ test("alias service errors do not interrupt Mail or replies", async ({
   await expect(
     page.getByRole("heading", { name: "A little update for Friday" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
-  const composer = page.getByRole("region", { name: "Compose message" });
-  await expect(composer.getByLabel("From")).toHaveValue("you@example.test");
+  await page.getByRole("button", { name: "Répondre", exact: true }).click();
+  const composer = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(composer.getByLabel("De", { exact: true })).toHaveValue(
+    "you@example.test",
+  );
   await expect(page).toHaveURL(/\/mail$/);
 });
 

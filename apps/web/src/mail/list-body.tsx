@@ -25,6 +25,34 @@ type Items = Omit<
 const swipeIn = (folder: Mailbox | undefined, action: SwipeAction) =>
   folder?.role === "archive" && action === "archive" ? "none" : action;
 
+const emptyFolders: Partial<
+  Record<Mailbox["role"], { title: string; text: string }>
+> = {
+  inbox: {
+    title: "Vous êtes à jour",
+    text: "Les nouveaux messages arriveront ici.",
+  },
+  trash: {
+    title: "La corbeille est vide",
+    text: "Les conversations supprimées s’affichent ici.",
+  },
+  junk: { title: "Aucun spam", text: "Le courrier indésirable arrive ici." },
+  sent: {
+    title: "Aucun message envoyé",
+    text: "Vos envois s’afficheront ici.",
+  },
+  archive: {
+    title: "Aucune conversation archivée",
+    text: "Archivez pour ranger sans supprimer.",
+  },
+};
+/** What an empty folder says, by its role. */
+const emptyFolder = (folder: Mailbox | undefined) =>
+  (folder && emptyFolders[folder.role]) ?? {
+    title: "Aucune conversation",
+    text: `Rien dans « ${folder?.name ?? "ce dossier"} » pour l’instant.`,
+  };
+
 /**
  * What the list area shows: drafts, conversations, or the loading, failed
  * and empty states, each with what the user can do next.
@@ -85,23 +113,19 @@ export function ListBody({
         </Button>
       </MailEmpty>
     );
-  if (!items.threads.length)
-    return (
-      <MailEmpty
-        icon={searching ? "search" : "inbox"}
-        title={
-          searching
-            ? "Aucune conversation trouvée"
-            : "Tout est lu, rien à traiter"
+  if (!items.threads.length) {
+    const empty = searching
+      ? {
+          title: "Aucune conversation trouvée",
+          text: "Essayez d’autres mots ou retirez un filtre.",
         }
-      >
-        <p>
-          {searching
-            ? "Essayez d’autres mots ou retirez un filtre."
-            : `Aucune conversation dans ${folder?.name ?? "ce dossier"}.`}
-        </p>
+      : emptyFolder(folder);
+    return (
+      <MailEmpty icon={searching ? "search" : "inbox"} title={empty.title}>
+        <p>{empty.text}</p>
       </MailEmpty>
     );
+  }
   return (
     <ThreadItems
       {...items}
