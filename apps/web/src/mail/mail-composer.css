@@ -1,0 +1,529 @@
+/* Composer: floating windows at the bottom right, full screen on phones. */
+.compose-dock {
+  position: fixed;
+  z-index: 50;
+  right: 20px;
+  bottom: 0;
+  /* Several windows share the width instead of running off-screen. */
+  max-width: calc(100vw - 100px);
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+}
+.composer {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: min(380px, calc(100vw - 120px));
+  width: min(600px, calc(100vw - 120px));
+  height: min(640px, calc(100dvh - 90px));
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--sheet);
+  color: var(--foreground);
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+  animation: composer-in var(--duration-3) var(--ease-out);
+}
+@keyframes composer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+}
+.composer.minimized {
+  width: 280px;
+  height: auto;
+  animation: none;
+}
+.composer.expanded {
+  position: fixed;
+  z-index: 81;
+  inset: 5dvh 50% auto auto;
+  width: min(1120px, 94vw);
+  height: 90dvh;
+  transform: translateX(50%);
+  border-bottom: 1px solid var(--border);
+  border-radius: 16px;
+}
+.composer-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  background: var(--scrim);
+  pointer-events: auto;
+  animation: fade-in var(--duration-2) ease;
+}
+.compose-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 6px 0 16px;
+  border-radius: 15px 15px 0 0;
+  background: var(--surface-2);
+  color: var(--foreground);
+}
+.compose-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compose-header > div {
+  display: flex;
+}
+.compose-header > div button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+.compose-header > div button:hover {
+  background: var(--hover);
+}
+/* On a short screen, or above a keyboard, the fields scroll. */
+.compose-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compose-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.compose-row > :first-child {
+  flex: none;
+  min-width: 36px;
+}
+.compose-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+}
+.compose-row input.compose-subject {
+  font-weight: 600;
+}
+.compose-from span:last-child {
+  color: var(--foreground);
+}
+.compose-copies {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.compose-copies:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.compose-fields textarea {
+  flex: 1;
+  min-height: 120px;
+  padding: 14px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.compose-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.compose-attachments li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.compose-attachments li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compose-attachments li small {
+  color: var(--muted);
+}
+.compose-attachments li button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.compose-attachments li.uploading {
+  padding-right: 10px;
+  color: var(--muted);
+}
+.compose-error {
+  margin-bottom: 8px;
+  color: var(--danger);
+  font-size: 13px;
+}
+.compose-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 14px 18px;
+}
+.compose-footer > .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 112px;
+  border-radius: 999px;
+  justify-content: center;
+}
+.compose-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.compose-tool:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.compose-tool:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+.compose-tool input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.compose-footer > button:last-child {
+  margin-left: auto;
+}
+.compose-status {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.compose-status + button {
+  margin-left: 0;
+}
+.compose-drop {
+  position: absolute;
+  inset: 44px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px dashed var(--foreground);
+  border-radius: 0 0 14px 14px;
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  color: var(--foreground);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.compose-from select {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  padding: 8px 0;
+}
+
+/* Recipients: chips for finished addresses, suggestions while typing. */
+.recipient-row {
+  position: relative;
+  align-items: flex-start;
+  padding: 4px 0;
+}
+.recipient-row > label {
+  padding-top: 9px;
+}
+.recipient-box {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  cursor: text;
+}
+.recipient-box input {
+  flex: 1 1 120px;
+  height: 34px;
+}
+.recipient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 2px 0 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.recipient-chip.invalid {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.recipient-chip .recipient-initial {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+.recipient-chip.invalid .recipient-initial {
+  background: var(--danger);
+  color: #fff;
+}
+.recipient-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipient-chip button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+.recipient-chip button:hover {
+  background: var(--hover);
+}
+.recipient-row > .compose-copies {
+  padding-top: 9px;
+}
+.recipient-suggestions {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 36px;
+  right: 0;
+  max-height: 280px;
+  margin: 4px 0 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: var(--shadow-pop);
+  list-style: none;
+}
+.recipient-suggestions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recipient-suggestions button {
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.recipient-suggestions button[aria-current="true"],
+.recipient-suggestions button:hover {
+  background: var(--hover);
+}
+.recipient-suggestions .recipient-initial {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+.recipient-suggestions button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.recipient-suggestions strong,
+.recipient-suggestions small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipient-suggestions small {
+  color: var(--muted);
+}
+/* Notifications keep clear of composer windows docked at the bottom right. */
+body:has(.compose-dock .composer) .toast-viewport {
+  left: 16px;
+  transform: none;
+}
+
+/* Phones, held either way: a draft takes the whole screen, above the
+   on-screen keyboard, and minimized drafts line up at the bottom. */
+@media (max-width: 700px), (max-height: 500px) {
+  .compose-dock {
+    right: 0;
+    left: 0;
+    max-width: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .composer,
+  .composer.expanded {
+    position: fixed;
+    z-index: 81;
+    inset: var(--viewport-top, 0px) 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: var(--viewport-height, 100dvh);
+    transform: none;
+    border: 0;
+    border-radius: 0;
+    animation: composer-up var(--duration-3) var(--ease-out);
+  }
+  .composer.minimized {
+    position: static;
+    width: 100%;
+    height: auto;
+    border-top: 1px solid var(--border);
+    animation: none;
+  }
+  .composer.minimized:last-child .compose-header {
+    padding-bottom: var(--safe-bottom);
+  }
+  .composer-backdrop,
+  .composer:not(.minimized) .compose-expand {
+    /* Already full screen: no backdrop and no Maximize. */
+    display: none;
+  }
+  .compose-header {
+    min-height: calc(56px + var(--safe-top));
+    border-radius: 0;
+    padding-top: var(--safe-top);
+    padding-right: calc(4px + var(--safe-right));
+    padding-left: calc(16px + var(--safe-left));
+    background: var(--sheet);
+  }
+  .composer:not(.minimized) .compose-header {
+    border-bottom: 1px solid var(--border);
+  }
+  .compose-fields {
+    padding: 0 calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+  }
+  .compose-footer {
+    padding: 8px calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom))
+      calc(14px + var(--safe-left));
+    border-top: 1px solid var(--border);
+  }
+  /* What the draft covers is out of reach until it is minimized or closed. */
+  .shell:has(.compose-dock .composer:not(.minimized))
+    :is(
+      .skip-link,
+      .shell-rail,
+      .shell-sidebar,
+      .shell-topbar,
+      .mail-panes,
+      .mail-fab
+    ) {
+    visibility: hidden;
+  }
+  .shell:has(.compose-dock .composer.minimized) .mail-fab {
+    margin-bottom: calc(52px + var(--safe-bottom));
+  }
+}
+@keyframes composer-up {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@media (pointer: coarse) {
+  .compose-tool,
+  .compose-header > div button {
+    width: 48px;
+    height: 48px;
+  }
+  .compose-row {
+    min-height: 48px;
+  }
+  .compose-row input,
+  .compose-from select {
+    min-height: 44px;
+  }
+  .compose-copies {
+    min-height: 48px;
+    padding: 0 8px;
+  }
+  .recipient-chip button,
+  .compose-attachments li button {
+    width: 36px;
+    height: 36px;
+  }
+  .recipient-chip {
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer,
+  .composer-backdrop {
+    animation-duration: 100ms;
+  }
+}

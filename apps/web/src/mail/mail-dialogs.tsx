@@ -1,23 +1,32 @@
 import * as React from "react";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogContent } from "../ui/dialog.tsx";
+import { Icon } from "../ui/icons.tsx";
 import { plural } from "./model.ts";
 
 const shortcuts = [
-  ["Next / previous conversation", "J / K"],
-  ["Open conversation", "Enter or O"],
-  ["Back to list", "U"],
-  ["Select conversation", "X"],
-  ["Archive", "E"],
-  ["Move to trash", "#"],
-  ["Star", "S"],
-  ["Mark read / unread", "Shift+I / Shift+U"],
-  ["Reply / reply all / forward", "R / A / F"],
-  ["New message", "C"],
-  ["Undo", "Z"],
-  ["Send message", "Ctrl+Enter"],
-  ["Search", "/"],
-  ["Show shortcuts", "?"],
+  ["Navigation", ""],
+  ["Conversation suivante / précédente", "J / K"],
+  ["Ouvrir la conversation", "Entrée ou O"],
+  ["Revenir à la liste", "U"],
+  ["Aller à Boîte de réception", "G puis I"],
+  ["Aller à Brouillons / Envoyés / Archives", "G puis D / T / A"],
+  ["Rechercher", "/"],
+  ["Actions", ""],
+  ["Sélectionner la conversation", "X"],
+  ["Tout sélectionner / aucune", "* puis A / N"],
+  ["Sélectionner les lues / non lues", "* puis R / U"],
+  ["Archiver", "E"],
+  ["Supprimer", "#"],
+  ["Signaler comme spam", "!"],
+  ["Suivre", "S"],
+  ["Marquer comme lu / non lu", "Maj+I / Maj+U"],
+  ["Annuler la dernière action", "Z"],
+  ["Rédaction", ""],
+  ["Nouveau message", "C"],
+  ["Répondre / répondre à tous / transférer", "R / A / F"],
+  ["Envoyer", "Ctrl+Entrée"],
+  ["Afficher les raccourcis", "?"],
 ] as const;
 
 /** Confirms the permanent deletion of `threadIds`, while it is not null. */
@@ -32,8 +41,8 @@ export function ConfirmDelete({
 }) {
   const subject =
     threadIds && threadIds.length > 1
-      ? `These ${plural(threadIds.length, "conversation")}`
-      : "This conversation";
+      ? `Ces ${plural(threadIds.length, "conversation")} seront supprimées`
+      : "Cette conversation sera supprimée";
   return (
     <Dialog
       open={threadIds !== null}
@@ -42,12 +51,12 @@ export function ConfirmDelete({
       }}
     >
       <DialogContent
-        title="Delete permanently?"
-        description={`${subject} will be deleted forever. This cannot be undone.`}
+        title="Supprimer définitivement ?"
+        description={`${subject} pour toujours. Cette action est irréversible.`}
       >
         <div className="dialog-actions">
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            Annuler
           </Button>
           <Button
             className="button-danger"
@@ -56,7 +65,7 @@ export function ConfirmDelete({
               onCancel();
             }}
           >
-            Delete forever
+            Supprimer définitivement
           </Button>
         </div>
       </DialogContent>
@@ -75,18 +84,37 @@ export function ShortcutHelp({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Keyboard shortcuts"
-        description="Use these shortcuts when you are not typing."
+        title="Raccourcis clavier"
+        description="Ils fonctionnent quand vous n’êtes pas en train d’écrire."
       >
         <div className="shortcut-grid">
-          {shortcuts.map(([label, keys]) => (
-            <React.Fragment key={label}>
-              <span>{label}</span>
-              <kbd>{keys}</kbd>
-            </React.Fragment>
-          ))}
+          {shortcuts.map(([label, keys]) =>
+            keys ? (
+              <React.Fragment key={label}>
+                <span>{label}</span>
+                <kbd>{keys}</kbd>
+              </React.Fragment>
+            ) : (
+              <h3 key={label}>{label}</h3>
+            ),
+          )}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Opens the shortcut list from the top bar; hidden on touch screens. */
+export function HelpButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="shell-icon-button shell-keyboard-help"
+      aria-label="Raccourcis clavier"
+      title="Raccourcis clavier (?)"
+      onClick={onClick}
+    >
+      <Icon name="help" size={20} />
+    </button>
   );
 }

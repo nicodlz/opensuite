@@ -1,142 +1,39 @@
 import * as React from "react";
 import type { MailAction, Mailbox } from "@opensuite/contracts";
+import { useState } from "react";
+import { Icon } from "../ui/icons.tsx";
+import { BottomSheet, SheetItem } from "./bottom-sheet.tsx";
 import {
-  DropdownContent,
-  DropdownItem,
-  DropdownMenu,
-  DropdownTrigger,
-} from "../ui/dropdown-menu.tsx";
-import { Icon, type IconName } from "../ui/icons.tsx";
+  LabelMenu,
+  MoveMenu,
+  ToolButton,
+  junkAction,
+  moveTargets,
+  toggleLabel,
+} from "./menus.tsx";
 
 type Position = { index: number; total: number };
 type Step = (direction: "next" | "previous") => void;
 
-function ToolButton({
-  icon,
-  label,
-  title = label,
-  className = "",
-  filled,
-  ...props
-}: Omit<React.ComponentProps<"button">, "children"> & {
-  icon: IconName;
-  label: string;
-  filled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={`tool-button ${className}`}
-      aria-label={label}
-      title={title}
-      {...props}
-    >
-      <Icon name={icon} {...(filled === undefined ? {} : { filled })} />
-    </button>
-  );
-}
-
-/** Folders a conversation can move to: system folders other than its own. */
-function MoveMenu({
-  folder,
-  mailboxes,
-  onAction,
-}: {
-  folder: Mailbox | undefined;
-  mailboxes: Mailbox[];
-  onAction: (change: MailAction) => void;
-}) {
-  const targets = mailboxes.filter(
-    (item) =>
-      item.role !== "custom" &&
-      item.role !== "drafts" &&
-      item.id !== folder?.id,
-  );
-  return (
-    <DropdownMenu>
-      <DropdownTrigger asChild>
-        <ToolButton icon="move" label="Move to folder" />
-      </DropdownTrigger>
-      <DropdownContent>
-        <div className="menu-label">Move to</div>
-        {targets.map((item) => (
-          <DropdownItem
-            key={item.id}
-            className="menu-item"
-            onSelect={() => onAction({ type: "move", mailboxId: item.id })}
-          >
-            {item.name}
-          </DropdownItem>
-        ))}
-      </DropdownContent>
-    </DropdownMenu>
-  );
-}
-
-/**
- * Labels are the account's custom mailboxes. The mail contract can list and
- * apply them but has no procedure to create one, so there is no "New label".
- */
-function LabelMenu({
-  mailboxes,
-  labels,
-  onAction,
-}: {
-  mailboxes: Mailbox[];
-  labels: string[];
-  onAction: (change: MailAction) => void;
-}) {
-  const custom = mailboxes.filter((item) => item.role === "custom");
-  if (custom.length === 0) return null;
-  const toggle = (id: string) =>
-    labels.includes(id)
-      ? labels.filter((label) => label !== id)
-      : [...labels, id];
-  return (
-    <DropdownMenu>
-      <DropdownTrigger asChild>
-        <ToolButton icon="label" label="Labels" />
-      </DropdownTrigger>
-      <DropdownContent>
-        <div className="menu-label">Labels</div>
-        {custom.map((item) => (
-          <DropdownItem
-            key={item.id}
-            className="menu-item"
-            onSelect={() =>
-              onAction({ type: "labels", labels: toggle(item.id) })
-            }
-          >
-            <span className="menu-indicator">
-              {labels.includes(item.id) ? "✓" : ""}
-            </span>
-            {item.name}
-          </DropdownItem>
-        ))}
-      </DropdownContent>
-    </DropdownMenu>
-  );
-}
-
 /** Newer and older conversations of the list, with the current position. */
 function Pager({ position, onStep }: { position: Position; onStep: Step }) {
-  if (position.total === 0) return null;
+  if (position.total === 0 || position.index < 0) return null;
   return (
     <div className="toolbar-group toolbar-pager">
       <span>
-        {position.index + 1} of {position.total}
+        {position.index + 1} sur {position.total}
       </span>
       <ToolButton
         icon="chevronLeft"
-        label="Newer conversation"
-        title="Newer (K)"
+        label="Conversation plus récente"
+        title="Plus récente (K)"
         disabled={position.index <= 0}
         onClick={() => onStep("previous")}
       />
       <ToolButton
         icon="chevronRight"
-        label="Older conversation"
-        title="Older (J)"
+        label="Conversation plus ancienne"
+        title="Plus ancienne (J)"
         disabled={position.index >= position.total - 1}
         onClick={() => onStep("next")}
       />
@@ -144,62 +41,7 @@ function Pager({ position, onStep }: { position: Position; onStep: Step }) {
   );
 }
 
-/** On phones, the actions that do not fit in the toolbar. */
-function MoreMenu({
-  position,
-  onAction,
-  onStep,
-}: {
-  position: Position;
-  onAction: (change: MailAction) => void;
-  onStep: Step;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownTrigger asChild>
-        <ToolButton icon="more" label="More actions" className="reading-more" />
-      </DropdownTrigger>
-      <DropdownContent>
-        <DropdownItem
-          className="menu-item"
-          onSelect={() => onAction({ type: "read", value: false })}
-        >
-          Mark unread
-        </DropdownItem>
-        <DropdownItem
-          className="menu-item"
-          disabled={position.index <= 0}
-          onSelect={() => onStep("previous")}
-        >
-          Newer conversation
-        </DropdownItem>
-        <DropdownItem
-          className="menu-item"
-          disabled={position.index >= position.total - 1}
-          onSelect={() => onStep("next")}
-        >
-          Older conversation
-        </DropdownItem>
-      </DropdownContent>
-    </DropdownMenu>
-  );
-}
-
-/**
- * The open conversation's actions. It stays mounted while the reader moves
- * between conversations or waits for one to load, so a focused button keeps
- * focus. Back appears where the reader covers the list.
- */
-export function ReadingToolbar({
-  folder,
-  mailboxes,
-  labels,
-  starred,
-  position,
-  onBack,
-  onAction,
-  onStep,
-}: {
+type Props = {
   folder: Mailbox | undefined;
   mailboxes: Mailbox[];
   labels: string[];
@@ -208,53 +50,167 @@ export function ReadingToolbar({
   onBack: () => void;
   onAction: (change: MailAction) => void;
   onStep: Step;
-}) {
+};
+
+/** On phones, the actions that do not fit in the bar, in a bottom sheet. */
+function MoreSheet({
+  folder,
+  mailboxes,
+  labels,
+  starred,
+  position,
+  onAction,
+  onStep,
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const junk = junkAction(folder, mailboxes);
+  const custom = mailboxes.filter((item) => item.role === "custom");
+  return (
+    <>
+      <ToolButton
+        icon="more"
+        label="Plus d’actions"
+        className="reading-more"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      />
+      <BottomSheet open={open} onOpenChange={setOpen} title="Actions">
+        <SheetItem
+          icon={<Icon name="star" filled={starred} />}
+          onSelect={() => onAction({ type: "star", value: !starred })}
+        >
+          {starred ? "Ne plus suivre" : "Suivre"}
+        </SheetItem>
+        {junk && (
+          <SheetItem
+            icon={<Icon name="junk" />}
+            onSelect={() => onAction(junk.change)}
+          >
+            {junk.label}
+          </SheetItem>
+        )}
+        <SheetItem
+          icon={<Icon name="chevronLeft" />}
+          disabled={position.index <= 0}
+          onSelect={() => onStep("previous")}
+        >
+          Conversation plus récente
+        </SheetItem>
+        <SheetItem
+          icon={<Icon name="chevronRight" />}
+          disabled={position.index >= position.total - 1}
+          onSelect={() => onStep("next")}
+        >
+          Conversation plus ancienne
+        </SheetItem>
+        <p className="sheet-section">Déplacer vers</p>
+        {moveTargets(folder, mailboxes).map((item) => (
+          <SheetItem
+            key={item.id}
+            icon={<Icon name="move" />}
+            onSelect={() => onAction({ type: "move", mailboxId: item.id })}
+          >
+            {item.name}
+          </SheetItem>
+        ))}
+        {custom.length > 0 && <p className="sheet-section">Libellés</p>}
+        {custom.map((item) => (
+          <SheetItem
+            key={item.id}
+            icon={<Icon name="label" />}
+            pressed={labels.includes(item.id)}
+            onSelect={() =>
+              onAction({ type: "labels", labels: toggleLabel(labels, item.id) })
+            }
+          >
+            {item.name}
+          </SheetItem>
+        ))}
+      </BottomSheet>
+    </>
+  );
+}
+
+/**
+ * The open conversation's actions. It stays mounted while the reader moves
+ * between conversations or waits for one to load, so a focused button keeps
+ * focus. Back appears where the reader covers the list.
+ */
+export function ReadingToolbar(props: Props) {
+  const {
+    folder,
+    mailboxes,
+    labels,
+    starred,
+    position,
+    onBack,
+    onAction,
+    onStep,
+  } = props;
   const inTrash = folder?.role === "trash";
+  const inArchive = folder?.role === "archive";
+  const junk = junkAction(folder, mailboxes);
   return (
     <div className="reading-toolbar">
       <ToolButton
         icon="back"
-        label="Back"
-        title="Back to the list (U)"
-        className="mobile-back"
+        label="Retour"
+        title="Retour à la liste (U)"
+        className="reading-back"
         onClick={onBack}
       />
       <div className="toolbar-group">
-        <ToolButton
-          icon="archive"
-          label="Archive"
-          title="Archive (E)"
-          onClick={() => onAction({ type: "archive" })}
-        />
+        {!inArchive && (
+          <ToolButton
+            icon="archive"
+            label="Archiver"
+            title="Archiver (E)"
+            onClick={() => onAction({ type: "archive" })}
+          />
+        )}
+        {junk && (
+          <ToolButton
+            icon="junk"
+            label={junk.label}
+            title={`${junk.label} (!)`}
+            className="reading-wide"
+            onClick={() => onAction(junk.change)}
+          />
+        )}
         <ToolButton
           icon="trash"
-          label={inTrash ? "Delete permanently" : "Delete"}
-          title={inTrash ? "Delete permanently" : "Delete (#)"}
+          label={inTrash ? "Supprimer définitivement" : "Supprimer"}
+          title={inTrash ? "Supprimer définitivement" : "Supprimer (#)"}
           onClick={() => onAction({ type: inTrash ? "delete" : "trash" })}
         />
-        <MoveMenu folder={folder} mailboxes={mailboxes} onAction={onAction} />
-        <LabelMenu mailboxes={mailboxes} labels={labels} onAction={onAction} />
       </div>
       <div className="toolbar-group">
         <ToolButton
           icon="unread"
-          label="Mark unread"
-          title="Mark unread (Shift+U)"
-          className="reading-wide"
+          label="Marquer comme non lu"
+          title="Marquer comme non lu (Maj+U)"
           onClick={() => onAction({ type: "read", value: false })}
         />
-        <ToolButton
-          icon="star"
-          label={starred ? "Remove star" : "Add star"}
-          title="Star (S)"
-          className={starred ? "starred" : ""}
-          filled={starred}
-          aria-pressed={starred}
-          onClick={() => onAction({ type: "star", value: !starred })}
-        />
+        <span className="reading-wide toolbar-group">
+          <MoveMenu folder={folder} mailboxes={mailboxes} onAction={onAction} />
+          <LabelMenu
+            mailboxes={mailboxes}
+            labels={labels}
+            onAction={onAction}
+          />
+          <ToolButton
+            icon="star"
+            label={starred ? "Ne plus suivre" : "Suivre"}
+            title="Suivre (S)"
+            className={starred ? "starred" : ""}
+            filled={starred}
+            aria-pressed={starred}
+            onClick={() => onAction({ type: "star", value: !starred })}
+          />
+        </span>
       </div>
       <Pager position={position} onStep={onStep} />
-      <MoreMenu position={position} onAction={onAction} onStep={onStep} />
+      <MoreSheet {...props} />
     </div>
   );
 }

@@ -117,9 +117,72 @@ const invitationMessage = (fixture: InvitationFixture): Message => ({
   starred: false,
   labels: [],
 });
+/**
+ * With `sessionStorage["mail-fixture-many"] = "1"`, a busy synthetic inbox:
+ * long lists, conversations of several messages and older mail.
+ */
+function manyMessages(): Message[] {
+  if (sessionStorage.getItem("mail-fixture-many") !== "1") return [];
+  const people = [
+    { name: "Camille Durand", email: "camille@example.test" },
+    { name: "Équipe Produit", email: "produit@example.test" },
+    { name: "Hugo Martin", email: "hugo@example.test" },
+    { name: "Léa Bernard", email: "lea@example.test" },
+    { name: "Facturation", email: "factures@example.test" },
+  ];
+  const topics = [
+    [
+      "Point d’équipe de lundi",
+      "Voici l’ordre du jour : bilan du sprint, priorités et questions ouvertes.",
+    ],
+    [
+      "Devis rénovation cuisine",
+      "Je vous envoie la version corrigée du devis avec les options demandées.",
+    ],
+    [
+      "Votre facture de novembre",
+      "Votre facture est disponible. Le prélèvement aura lieu le 5 décembre.",
+    ],
+    [
+      "Photos du week-end",
+      "Les photos sont prêtes ! Dites-moi lesquelles vous voulez imprimer.",
+    ],
+    [
+      "Relecture de la présentation",
+      "J’ai laissé quelques commentaires sur les diapositives 4 à 9.",
+    ],
+  ] as const;
+  return Array.from({ length: 140 }, (_, index) => {
+    const person = people[index % people.length] ?? account;
+    const [subject, text] = topics[index % topics.length] ?? ["", ""];
+    const thread = `bulk-${String(Math.floor(index / 2))}`;
+    return {
+      id: `bulk-${String(index)}`,
+      threadId: thread,
+      mailboxIds: ["inbox"],
+      from: person,
+      to: [account],
+      cc: [],
+      bcc: [],
+      subject: `${subject} (${String(Math.floor(index / 2) + 1)})`,
+      sentAt: new Date(
+        Date.UTC(2026, 9, 24, 12) - index * 3_600_000 * 5,
+      ).toISOString(),
+      references: [],
+      headers: [],
+      htmlBody: "",
+      textBody: text,
+      attachments: [],
+      unread: index % 7 === 0,
+      starred: index % 11 === 0,
+      labels: [],
+    };
+  });
+}
 const messages = structuredClone([
   ...initial,
   ...invitations.fixtures.map(invitationMessage),
+  ...manyMessages(),
 ]);
 let drafts: Draft[] = [];
 const blobs = new Map<string, { name: string; type: string; base64: string }>([

@@ -4,12 +4,14 @@ import type {
   Message,
   ThreadSummary,
 } from "@opensuite/contracts";
+/** Mail is written for French readers; dates and plurals follow. */
+const locale = "fr-FR";
 /** List date: time today, day and month this year, full date otherwise. */
 export function formatDate(value: string, now = new Date()) {
   const date = new Date(value);
   const sameDay = date.toDateString() === now.toDateString();
   return new Intl.DateTimeFormat(
-    undefined,
+    locale,
     sameDay
       ? { hour: "numeric", minute: "2-digit" }
       : date.getFullYear() === now.getFullYear()
@@ -18,7 +20,7 @@ export function formatDate(value: string, now = new Date()) {
   ).format(date);
 }
 export function formatFullDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     weekday: "short",
     year: "numeric",
     month: "short",
@@ -27,8 +29,8 @@ export function formatFullDate(value: string) {
     minute: "2-digit",
   }).format(new Date(value));
 }
-const plurals = new Intl.PluralRules("en-US");
-/** A count with its noun in the right form, such as "1 draft" or "2 drafts". */
+const plurals = new Intl.PluralRules(locale);
+/** A count with its noun in the right form, such as "1 brouillon" or "2 brouillons". */
 export function plural(count: number, one: string, other = `${one}s`) {
   return `${String(count)} ${plurals.select(count) === "one" ? one : other}`;
 }
@@ -95,7 +97,7 @@ export function replyDraft(
       : prefix + message.subject,
     ...(mode === "forward"
       ? {
-          textBody: `\n\n---------- Forwarded message ----------\nFrom: ${message.from.email}\nSubject: ${message.subject}\n\n${message.textBody || htmlToText(message.htmlBody)}`,
+          textBody: `\n\n---------- Message transféré ----------\nDe : ${message.from.email}\nObjet : ${message.subject}\n\n${message.textBody || htmlToText(message.htmlBody)}`,
           attachmentBlobIds: message.attachments.map(
             (attachment) => attachment.blobId,
           ),
@@ -141,4 +143,34 @@ function htmlToText(html: string) {
   ))
     element.append("\n");
   return doc.textContent.trim();
+}
+
+/** A stable shade index for a sender, so avatars differ without colour. */
+export function avatarTone(value: string) {
+  let hash = 0;
+  for (const char of value.toLowerCase())
+    hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return Math.abs(hash) % 4;
+}
+/** Sender names for a list row: "Maya, Alex, moi" style, at most three. */
+export function participantNames(
+  participants: { name?: string | undefined; email: string }[],
+  ownEmail = "",
+) {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const person of participants) {
+    const key = person.email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(
+      key === ownEmail.toLowerCase()
+        ? "moi"
+        : participants.length > 1
+          ? ((person.name ?? person.email).split(/\s+/)[0] ?? person.email)
+          : (person.name ?? person.email),
+    );
+  }
+  if (names.length <= 3) return names.join(", ");
+  return `${names[0] ?? ""} … ${names.slice(-2).join(", ")}`;
 }

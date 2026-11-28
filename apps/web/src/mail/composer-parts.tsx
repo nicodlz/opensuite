@@ -5,9 +5,9 @@ import { plural } from "./model.ts";
 export type Attachment = { blobId: string; name: string; size?: number };
 
 export function formatSize(bytes: number) {
-  if (bytes < 1024) return `${String(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${String(Math.ceil(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024) return `${String(bytes)} o`;
+  if (bytes < 1024 * 1024) return `${String(Math.ceil(bytes / 1024))} Ko`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
 }
 
 /** The title bar a composer collapses to. */
@@ -23,18 +23,23 @@ export function MinimizedComposer({
   onClose: () => void;
 }) {
   return (
-    <section className="composer minimized" aria-label="Compose message">
+    <section className="composer minimized" aria-label="Rédaction d’un message">
       <div className="compose-header">
         <button type="button" className="compose-title" onClick={onRestore}>
           {title}
         </button>
         <div>
-          <button type="button" aria-label="Restore draft" onClick={onRestore}>
+          <button
+            type="button"
+            aria-label="Agrandir"
+            title="Agrandir"
+            onClick={onRestore}
+          >
             <Icon name="maximize" size={16} />
           </button>
           <button
             type="button"
-            aria-label="Save and close draft"
+            aria-label="Enregistrer et fermer"
             disabled={busy}
             onClick={onClose}
           >
@@ -58,7 +63,7 @@ export function AttachmentList({
 }) {
   if (!attachments.length && !uploading) return null;
   return (
-    <ul className="compose-attachments" aria-label="Attachments">
+    <ul className="compose-attachments" aria-label="Pièces jointes">
       {attachments.map((item) => (
         <li key={item.blobId}>
           <Icon name="paperclip" size={14} />
@@ -66,7 +71,7 @@ export function AttachmentList({
           {item.size !== undefined && <small>{formatSize(item.size)}</small>}
           <button
             type="button"
-            aria-label={`Remove ${item.name}`}
+            aria-label={`Retirer ${item.name}`}
             onClick={() => onRemove(item.blobId)}
           >
             <Icon name="close" size={14} />
@@ -74,7 +79,7 @@ export function AttachmentList({
         </li>
       ))}
       {uploading > 0 && (
-        <li className="uploading">Uploading {plural(uploading, "file")}…</li>
+        <li className="uploading">Envoi de {plural(uploading, "fichier")}…</li>
       )}
     </ul>
   );
