@@ -225,7 +225,7 @@ export function DrivePage() {
     >
       <div className={`drive-page esuno-mono${phone ? " has-bottom-nav" : ""}${detailsOpen && !phone ? " with-details" : ""}`}>
         <div className="drive-content">
-          {selected.length > 0 ? (
+          {selected.length > 0 && (
             <SelectionBar
               total={selected.length}
               primary={
@@ -253,7 +253,8 @@ export function DrivePage() {
               onClear={selection.clear}
               onAll={selection.all}
             />
-          ) : (
+          )}
+          {(phone || selected.length === 0) && (
             <DriveHeader
               crumbs={state.crumbs}
               place={place}

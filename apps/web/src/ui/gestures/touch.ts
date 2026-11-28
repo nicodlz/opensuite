@@ -134,5 +134,5 @@ export function attachTouchGesture(
 export function suppressNextClick() {
   document.addEventListener("click", stopClick, { capture: true, once: true });
   // A gesture that ends off any element produces no click.
-  setTimeout(() => document.removeEventListener("click", stopClick, true), 400);
+  setTimeout(() => document.removeEventListener("click", stopClick, true), 800);
 }

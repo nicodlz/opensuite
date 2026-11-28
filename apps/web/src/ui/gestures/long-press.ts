@@ -6,6 +6,10 @@ const HOLD_MS = 420;
 const MOVE_TOLERANCE = 10;
 const AUTOSCROLL_ZONE = 56;
 
+let lastPress = -Infinity;
+/** Whether a long press just ended; the tap the browser may add is ignored. */
+export const pressedRecently = () => performance.now() - lastPress < 800;
+
 /** The list index of the row under a point, from `data-index`. */
 function indexAt(x: number, y: number) {
   const element = document.elementFromPoint(x, y)?.closest("[data-index]");
@@ -114,7 +118,10 @@ export function useLongPressSelect(
       extend();
     }
     function onEnd() {
-      if (anchor !== null) suppressNextClick();
+      if (anchor !== null) {
+        lastPress = performance.now();
+        suppressNextClick();
+      }
       stop();
     }
     function onContextMenu(event: MouseEvent) {

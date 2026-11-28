@@ -346,9 +346,19 @@
 .is-selecting .drive-check {
   opacity: 1;
 }
-.drive-row-icon {
+.drive-row-icon,
+.drive-tile-icon {
+  position: relative;
   display: grid;
   place-items: center start;
+}
+.drive-row-icon .drive-selected-mark,
+.drive-tile-icon .drive-selected-mark {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+.drive-selected-mark[hidden] {
+  display: none;
 }
 .drive-icon {
   display: grid;

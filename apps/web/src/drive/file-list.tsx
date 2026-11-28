@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useEffect, useRef, type RefObject } from "react";
 import type { MenuAction } from "../ui/action-menu.tsx";
-import { useLongPressSelect } from "../ui/gestures/long-press.ts";
+import { pressedRecently, useLongPressSelect } from "../ui/gestures/long-press.ts";
 import type { SwipeAction } from "../ui/gestures/swipe-row.tsx";
 import { Glyph } from "../ui/glyphs.tsx";
 import type { Selection } from "../ui/selection.ts";
@@ -164,6 +164,7 @@ export function FileList(props: ListProps) {
       actions: () => props.actions(entry),
       swipe: props.swipe(entry),
       onActivate: (target, event, touch) => {
+        if (pressedRecently()) return;
         if (touch && (phone || selecting)) {
           if (selecting) selection.toggle(target.id);
           else props.onOpen(target);
