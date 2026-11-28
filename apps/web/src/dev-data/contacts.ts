@@ -40,16 +40,20 @@ const books = [
   { id: "personal", name: "Personnel", isDefault: true, mayRead: true, mayWrite: true, mayDelete: true },
   { id: "work", name: "Travail", isDefault: false, mayRead: true, mayWrite: true, mayDelete: true },
 ];
-let contacts: Contact[] = people.map(([name, emails], index) => ({
-  id: `c${index + 1}`,
-  name,
-  emails,
-  addressBookIds: [index % 3 === 0 ? "work" : "personal"],
+let contacts: Contact[] = people.map(([name, emails], index) => {
+  const contact: Contact = {
+    id: `c${index + 1}`,
+    name,
+    emails,
+    addressBookIds: [index % 3 === 0 ? "work" : "personal"],
+  };
   // Synthetic numbers (French fiction range) so phone fields show up.
-  ...(index % 2 === 0
-    ? { phones: { p1: { number: `+33 6 39 98 ${String(10 + index).padStart(2, "0")} 00`, label: "mobile" } } }
-    : {}),
-}));
+  if (index % 2 === 0)
+    contact.phones = {
+      p1: { number: `+33 6 39 98 ${String(10 + index).padStart(2, "0")} 00`, label: "mobile" },
+    };
+  return contact;
+});
 let version = 1;
 const state = () => `s${version}`;
 const bump = () => {
