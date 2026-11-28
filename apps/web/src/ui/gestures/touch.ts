@@ -132,7 +132,14 @@ export function attachTouchGesture(
 
 /** Swallows the click a touch gesture would otherwise produce. */
 export function suppressNextClick() {
+  const release = () => {
+    document.removeEventListener("click", stopClick, true);
+    document.removeEventListener("pointerdown", release, true);
+  };
   document.addEventListener("click", stopClick, { capture: true, once: true });
-  // A gesture that ends off any element produces no click.
-  setTimeout(() => document.removeEventListener("click", stopClick, true), 800);
+  // A gesture that ends off any element produces no click, so the next
+  // touch is a new gesture whose click must go through (a quick tap on
+  // "Désélectionner" after a long press was swallowed before).
+  document.addEventListener("pointerdown", release, { capture: true, once: true });
+  setTimeout(release, 800);
 }

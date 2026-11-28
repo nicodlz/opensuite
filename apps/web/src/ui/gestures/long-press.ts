@@ -9,6 +9,17 @@ const AUTOSCROLL_ZONE = 56;
 let lastPress = -Infinity;
 /** Whether a long press just ended; the tap the browser may add is ignored. */
 export const pressedRecently = () => performance.now() - lastPress < 300;
+/** Marks a long press as ended until the next touch, which is a new gesture. */
+function markPressed() {
+  lastPress = performance.now();
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastPress = -Infinity;
+    },
+    { capture: true, once: true },
+  );
+}
 
 /** The list index of the row under a point, from `data-index`. */
 function indexAt(x: number, y: number) {
@@ -119,7 +130,7 @@ export function useLongPressSelect(
     }
     function onEnd() {
       if (anchor !== null) {
-        lastPress = performance.now();
+        markPressed();
         suppressNextClick();
       }
       stop();

@@ -254,27 +254,25 @@ export function DrivePage() {
               onAll={selection.all}
             />
           )}
-          {(phone || selected.length === 0) && (
-            <DriveHeader
-              crumbs={state.crumbs}
-              place={place}
-              title={title}
-              canMove={state.canMove}
-              dnd={dnd}
-              folderActions={state.canCreate ? newActions : []}
-              headingRef={headingRef}
-              onCrumb={(index) => state.go({ place, folders: state.folders.slice(0, index) })}
-              onUp={state.up}
-              filters={state.filters}
-              onFilters={state.setFilters}
-              sort={state.sort}
-              onSort={state.setSort}
-              view={state.view}
-              onView={state.setView}
-              details={detailsOpen}
-              onDetails={() => setDetailsOpen(!detailsOpen)}
-            />
-          )}
+          <DriveHeader
+            crumbs={state.crumbs}
+            place={place}
+            title={title}
+            canMove={state.canMove}
+            dnd={dnd}
+            folderActions={state.canCreate ? newActions : []}
+            headingRef={headingRef}
+            onCrumb={(index) => state.go({ place, folders: state.folders.slice(0, index) })}
+            onUp={state.up}
+            filters={state.filters}
+            onFilters={state.setFilters}
+            sort={state.sort}
+            onSort={state.setSort}
+            view={state.view}
+            onView={state.setView}
+            details={detailsOpen}
+            onDetails={() => setDetailsOpen(!detailsOpen)}
+          />
           {quotaBlocked && (
             <output className="mono-banner drive-banner">
               <Glyph name="cloud" />

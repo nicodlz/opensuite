@@ -57,6 +57,8 @@ test("créer, importer, renommer, mettre à la corbeille et annuler", async ({
   page,
 }) => {
   await page.goto("/drive");
+  // Creating needs the listing: a shortcut pressed while it loads does nothing.
+  await expect(item(page, "Photos, dossier")).toBeVisible();
   await page.keyboard.press("Shift+F");
   await page.getByLabel("Nom", { exact: true }).fill("Design");
   await page.getByRole("button", { name: "Créer" }).click();
