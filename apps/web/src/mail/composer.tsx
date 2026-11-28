@@ -133,6 +133,13 @@ export function Composer({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [pendingSend, setPendingSend] = useState(false);
+  // Closing the tab during the undo delay would leave the message in Drafts.
+  useEffect(() => {
+    if (!pendingSend) return undefined;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pendingSend]);
   const toast = useToast();
   // The fields a "send without text" warning was shown for; any edit is a
   // new object, so the warning applies to this exact message only.

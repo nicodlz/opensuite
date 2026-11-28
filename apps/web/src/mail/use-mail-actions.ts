@@ -170,12 +170,13 @@ export function useMailActions({
       message,
       undo: () => {
         // Moving back only after the first request avoids reordering them.
-        void settled.then((ok) => {
-          if (ok)
-            action.mutate({
-              threadIds,
-              change: { type: "move", mailboxId: from },
-            });
+        // After a partial failure some threads did move: move all of them
+        // back (a thread that never left stays where it is).
+        void settled.then(() => {
+          action.mutate({
+            threadIds,
+            change: { type: "move", mailboxId: from },
+          });
           return undefined;
         });
         notify({

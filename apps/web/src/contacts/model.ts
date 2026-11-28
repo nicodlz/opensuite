@@ -1,6 +1,9 @@
-import type { Contact } from "@opensuite/contracts";
+import type { Contact, ContactContent } from "@opensuite/contracts";
 
-const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
+const collator = new Intl.Collator("fr", {
+  sensitivity: "base",
+  numeric: true,
+});
 export const fold = (value: string) =>
   value
     .normalize("NFD")
@@ -22,7 +25,9 @@ export function initials(contact: Pick<Contact, "name" | "emails">) {
 }
 
 export function sortContacts(list: readonly Contact[]) {
-  return list.toSorted((a, b) => collator.compare(displayName(a), displayName(b)));
+  return list.toSorted((a, b) =>
+    collator.compare(displayName(a), displayName(b)),
+  );
 }
 
 /** The section letter of a contact: accents folded, "#" for the rest. */
@@ -70,7 +75,10 @@ export function duplicateGroups(list: readonly Contact[]) {
   }
   const groups = new Map<string, Contact[]>();
   for (const contact of list)
-    groups.set(root(contact.id), [...(groups.get(root(contact.id)) ?? []), contact]);
+    groups.set(root(contact.id), [
+      ...(groups.get(root(contact.id)) ?? []),
+      contact,
+    ]);
   return [...groups.values()].filter((group) => group.length > 1);
 }
 
@@ -90,6 +98,60 @@ export function merge(group: readonly Contact[]) {
       return true;
     });
   return { name, emails };
+}
+
+const detailFields = [
+  "phones",
+  "addresses",
+  "organizations",
+  "titles",
+  "notes",
+  "links",
+  "nicknames",
+  "anniversaries",
+  "emailDetails",
+] as const;
+
+/**
+ * The full content of a merged card: the first contact's own data, the
+ * fullest name, every address once and every detail of the others (phones,
+ * addresses, notes…). Keys of the others are prefixed so none overwrites.
+ */
+export function mergedContent(group: readonly Contact[]): ContactContent {
+  const [kept] = group;
+  const { name, emails } = merge(group);
+  const details: Record<string, Record<string, unknown>> = {};
+  group.forEach((contact, index) => {
+    for (const field of detailFields) {
+      const entries = contact[field];
+      if (!entries) continue;
+      const target = (details[field] ??= {});
+      for (const [key, value] of Object.entries(entries)) {
+        const unique = index === 0 ? key : `m${index}-${key}`.slice(0, 256);
+        if (!(unique in target)) target[unique] = value;
+      }
+    }
+  });
+  const content: ContactContent = {
+    name: name || (kept ? displayName(kept) : ""),
+    emails,
+    ...(kept?.uid === undefined ? {} : { uid: kept.uid }),
+    ...(kept?.nameDetails === undefined
+      ? {}
+      : { nameDetails: kept.nameDetails }),
+    ...(kept?.vCard === undefined ? {} : { vCard: kept.vCard }),
+    ...details,
+  };
+  return content;
+}
+
+/** Whether a contact carries data a merge cannot carry over (vCard extras). */
+export function hasExtras(contact: Contact) {
+  return (
+    Object.keys(contact.vCard ?? {}).length > 0 ||
+    (contact.nameDetails !== undefined &&
+      Object.keys(contact.nameDetails).length > 0)
+  );
 }
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
