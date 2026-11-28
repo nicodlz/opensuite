@@ -1,0 +1,474 @@
+/* No rubber-band of the whole page or pull-to-refresh: gestures move the
+   calendar, not the document. */
+html:has(.cal-page),
+html:has(.cal-page) body {
+  overscroll-behavior: none;
+}
+
+/* Phone app bar (in the shell's top bar): period title and actions. */
+.cal-phone-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cal-phone-period {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--cal-fg);
+  touch-action: none;
+}
+.cal-phone-period h1 {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--cal-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-phone-period h1::first-letter {
+  text-transform: uppercase;
+}
+.cal-phone-period .icon {
+  flex: none;
+  transition: transform 200ms var(--cal-ease);
+}
+.cal-phone-period[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+.cal-phone-period:active {
+  background: var(--cal-hover);
+}
+.cal-bar-button.shell-icon-button {
+  width: 48px;
+  height: 48px;
+  color: var(--cal-fg);
+}
+.cal-today-icon span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.cal-phone-search {
+  flex: 1;
+}
+.cal-search-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cal-fg);
+}
+
+/* Month pulled down under the app bar (phones). */
+.cal-phone-month {
+  --pull: 0;
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 4px 12px 0;
+  background: var(--cal-bg);
+  border-bottom: 1px solid var(--cal-line);
+  box-shadow: 0 12px 24px rgb(0 0 0 / 0.08);
+  transform: translateY(calc((var(--pull) - 1) * 100%));
+  transition: transform 260ms var(--cal-ease);
+  will-change: transform;
+}
+.cal-phone-month[data-open] {
+  --pull: 1;
+}
+.cal-phone-month[data-dragging] {
+  transition: none;
+}
+.cal-phone-month:not([data-open]):not([data-dragging]) {
+  visibility: hidden;
+  transition:
+    transform 260ms var(--cal-ease),
+    visibility 0s linear 260ms;
+}
+.cal-phone-month .cal-mini {
+  max-width: 420px;
+  margin: 0 auto;
+}
+.cal-pull-grip {
+  height: 24px;
+  touch-action: none;
+}
+.cal-pull-grip::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 0;
+  border-radius: 2px;
+  background: var(--cal-line-strong);
+}
+.cal-month-scrim {
+  position: absolute;
+  z-index: 19;
+  inset: 0;
+  border: 0;
+  background: var(--cal-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.cal-month-scrim[data-open] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Bottom view switcher (phones). */
+.cal-bottom-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: none;
+  padding: 0 calc(4px + var(--cal-safe-right)) var(--cal-safe-bottom)
+    calc(4px + var(--cal-safe-left));
+  border-top: 1px solid var(--cal-line);
+  background: var(--cal-bg);
+}
+.cal-bottom-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 6px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--cal-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cal-bottom-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 30px;
+  border-radius: 999px;
+  transition: background 160ms ease;
+}
+.cal-bottom-nav button[aria-pressed="true"] {
+  color: var(--cal-fg);
+  font-weight: 800;
+}
+.cal-bottom-nav button[aria-pressed="true"] .cal-bottom-icon {
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+}
+
+/* Phone sheets: popovers and short dialogs rise from the bottom. */
+.cal-sheet-scrim {
+  position: fixed;
+  z-index: 39;
+  inset: 0;
+  background: var(--cal-scrim);
+  animation: cal-fade 180ms ease;
+}
+.cal-popover[data-sheet],
+.cal-dialog[data-sheet] {
+  top: auto;
+  right: 0;
+  bottom: calc(
+    100% - var(--viewport-top, 0px) - var(--viewport-height, 100%)
+  );
+  left: 0;
+  width: 100%;
+  max-height: calc(var(--viewport-height, 100dvh) * 0.88);
+  padding: 0 calc(16px + var(--cal-safe-right))
+    calc(16px + var(--cal-safe-bottom)) calc(16px + var(--cal-safe-left));
+  border-radius: 20px 20px 0 0;
+  transform: none;
+  animation: cal-sheet-in 260ms var(--cal-ease);
+  overscroll-behavior: contain;
+}
+:root[data-keyboard] .cal-popover[data-sheet],
+:root[data-keyboard] .cal-dialog[data-sheet] {
+  padding-bottom: 12px;
+}
+@keyframes cal-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.cal-sheet-grip {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 24px;
+  margin: 0 -16px;
+  background: inherit;
+  touch-action: none;
+}
+.cal-sheet-grip::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 0;
+  border-radius: 2px;
+  background: var(--cal-line-strong);
+}
+.cal-popover[data-sheet] .cal-popover-tools,
+.cal-dialog[data-sheet] .cal-dialog-heading {
+  touch-action: none;
+}
+/* Editors cover the screen and slide in like a page. */
+.cal-dialog[data-full] {
+  inset: var(--viewport-top, 0px) 0 auto 0;
+  width: 100%;
+  height: var(--viewport-height, 100dvh);
+  max-height: none;
+  padding: calc(8px + var(--cal-safe-top)) calc(16px + var(--cal-safe-right))
+    0 calc(16px + var(--cal-safe-left));
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  animation: cal-page-in 280ms var(--cal-ease);
+  overscroll-behavior: contain;
+}
+@keyframes cal-page-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+.cal-dialog[data-full] .cal-dialog-heading {
+  position: sticky;
+  top: calc(-8px - var(--cal-safe-top));
+  z-index: 3;
+  align-items: center;
+  margin: 0 -16px 12px;
+  padding: 4px 12px;
+  background: var(--cal-raised);
+}
+.cal-dialog[data-full] .cal-dialog-actions,
+.cal-dialog[data-sheet] .cal-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 8px -16px 0;
+  padding: 12px 16px calc(12px + var(--cal-safe-bottom));
+  border-top: 1px solid var(--cal-line);
+  background: var(--cal-raised);
+}
+
+@media (max-width: 760px) {
+  .cal-surface {
+    margin: 0;
+  }
+  .cal-banner {
+    margin: 8px 12px;
+  }
+  .cal-scroll {
+    --gutter: 44px;
+    --dayhead: 64px;
+  }
+  .cal-dayhead-number {
+    min-width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+  .cal-zone {
+    padding-right: 4px;
+    font-size: 10px;
+  }
+  .cal-hours span {
+    right: 6px;
+    font-size: 10px;
+  }
+  .cal-event {
+    font-size: 12px;
+  }
+  .cal-event-timed {
+    padding: 3px 5px;
+  }
+  .cal-month {
+    --lane: 18px;
+    border-top: 0;
+  }
+  .cal-month-week {
+    grid-template-rows: 26px repeat(var(--capacity), var(--lane)) minmax(0, 1fr);
+  }
+  .cal-month-week .cal-event {
+    font-size: 11px;
+  }
+  .cal-month-week .cal-event-bar,
+  .cal-month-week .cal-event-dot {
+    margin: 0 1px;
+    padding: 0 3px;
+    border-radius: 4px;
+  }
+  .cal-month-week .cal-event-dot {
+    background: var(--chip);
+    color: var(--chip-text);
+  }
+  .cal-month-week .cal-event-dot.past {
+    background: color-mix(in srgb, var(--chip) 42%, var(--cal-bg));
+    color: var(--cal-fg);
+  }
+  .cal-month-week .cal-event-dot :is(.cal-dot, .cal-event-time),
+  .cal-more-word,
+  .cal-editor-hint {
+    display: none;
+  }
+  .cal-more {
+    margin: 0 1px;
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .cal-results {
+    padding: 4px 12px 24px;
+  }
+  .cal-agenda {
+    padding-inline: 8px;
+  }
+  .cal-agenda-day {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  /* The Create button floats above the view switcher. */
+  .shell:has(.cal-page) .shell-fab {
+    right: calc(16px + var(--cal-safe-right));
+    bottom: calc(76px + var(--cal-safe-bottom));
+    width: 56px;
+    height: 56px;
+    margin: 0;
+    border-radius: 18px;
+    background: var(--cal-inverse);
+    color: var(--cal-on-inverse);
+    box-shadow: var(--cal-shadow);
+    transition: transform 160ms var(--cal-ease);
+    touch-action: manipulation;
+  }
+  .shell:has(.cal-page) .shell-fab:active {
+    transform: scale(0.94);
+  }
+  :root:has(.cal-page) .toast-viewport {
+    bottom: calc(148px + var(--cal-safe-bottom));
+  }
+  .cal-empty {
+    bottom: 88px;
+  }
+  .shell:has(.cal-page) .shell-topbar {
+    gap: 2px;
+    padding-left: calc(4px + var(--cal-safe-left));
+    padding-right: calc(4px + var(--cal-safe-right));
+  }
+  .shell:has(.cal-page) .shell-search {
+    max-width: none;
+  }
+}
+/* Phones and tablets: a period follows the finger. */
+@media (pointer: coarse) {
+  .cal-today,
+  .cal-icon-button,
+  .cal-views button {
+    min-width: 48px;
+    height: 48px;
+  }
+  .cal-mini-head button {
+    width: 48px;
+    height: 48px;
+  }
+  .cal-mini-day {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .cal-list-item {
+    min-height: 48px;
+  }
+  .cal-list-only {
+    width: 48px;
+    height: 48px;
+  }
+  .cal-allday-toggle {
+    width: 40px;
+    height: 40px;
+  }
+  .cal-checkbox,
+  .cal-link {
+    min-height: 48px;
+  }
+  .cal-result,
+  .cal-quick-when,
+  .cal-quick-calendar {
+    min-height: 48px;
+  }
+  .cal-quick-title {
+    font-size: 22px;
+  }
+}
+/* Without hover, actions are always visible; no keyboard hints. */
+@media (hover: none) {
+  .cal-list-only {
+    opacity: 1;
+  }
+  .cal-key-hint,
+  .cal-editor-hint,
+  .shell:has(.cal-page) .shell-keyboard-help {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .cal-editor-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-editor-when .cal-editor-pair {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-page *,
+  .cal-popover,
+  .cal-dialog,
+  .cal-dialog-overlay,
+  .cal-sheet-scrim,
+  .cal-empty,
+  .cal-phone-month,
+  .cal-month-scrim,
+  .shell:has(.cal-page) .shell-fab {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* Horizontal swipes on the drawer and the bar belong to the page (edge
+   gestures), not to the browser. */
+/* touch-action applies up to the nearest scroll container, so each one
+   that a swipe may start in says it too. */
+.shell:has(.cal-page) :is(.shell-sidebar, .shell-sidebar-scroll, .shell-topbar),
+.cal-results,
+.cal-dialog,
+.cal-popover {
+  touch-action: pan-y;
+}
+.shell:has(.cal-page) .shell-scrim {
+  touch-action: none;
+}
+/* Sheets and windows cover the Create button. */
+:root:has(.cal-popover[data-sheet], .cal-dialog, .cal-phone-month[data-open])
+  .shell:has(.cal-page)
+  .shell-fab {
+  visibility: hidden;
+}

@@ -17,7 +17,7 @@ export function offerReminder(
   if (!reminder || reminder === "none") return;
   const details = {
     reason: "calendar-reminder",
-    message: "Get this reminder on this device?",
+    message: "Recevoir ce rappel sur cet appareil ?",
   };
   if (isIosUninstalled()) offer(details);
   else if (supportsPush())

@@ -5,10 +5,9 @@ import { useToast } from "../ui/toast.tsx";
 import { accountId, calendarClient } from "./client.ts";
 import type { EventFocus } from "./event-focus.ts";
 import { eventsKey, isUnavailable, type EventsData } from "./events.ts";
+import { formatEventRange, formatTime } from "./format.ts";
 import {
   applyEventChange,
-  formatEventRange,
-  formatTime,
   isPending,
   isRecurring,
   type EventChange,
@@ -22,21 +21,22 @@ type Run = (
 ) => Promise<CalendarEvent | null>;
 
 const verbs: Record<Exclude<Outcome, "undo">, string> = {
-  create: "created",
-  save: "saved",
-  move: "moved",
-  delete: "deleted",
+  create: "créé",
+  save: "enregistré",
+  move: "déplacé",
+  delete: "supprimé",
 };
 
 /** Reported after the optimistic change has been rolled back. */
 function failureMessage(outcome: Outcome, error: unknown) {
   const result =
     outcome === "undo"
-      ? "The move could not be undone."
-      : "Your change was undone.";
-  if (isUnavailable(error)) return `Calendar is unavailable. ${result}`;
+      ? "Le déplacement n’a pas pu être annulé."
+      : "Votre modification a été annulée.";
+  if (isUnavailable(error))
+    return `Agenda est indisponible pour le moment. ${result}`;
   if (outcome === "undo") return result;
-  return `The event could not be ${verbs[outcome]}. ${result}`;
+  return `L’événement n’a pas pu être ${verbs[outcome]}. ${result}`;
 }
 
 function timingMessage(event: CalendarEvent, timing: EventTiming) {
@@ -44,11 +44,11 @@ function timingMessage(event: CalendarEvent, timing: EventTiming) {
   if (!event.allDay && timing.start === event.start) {
     const end = formatTime(new Date(timing.end));
     return series
-      ? `All occurrences now end at ${end}`
-      : `Event now ends at ${end}`;
+      ? `Toutes les occurrences se terminent désormais à ${end}`
+      : `L’événement se termine désormais à ${end}`;
   }
-  if (series) return "All occurrences moved";
-  return `Event moved to ${formatEventRange({ ...timing, allDay: event.allDay })}`;
+  if (series) return "Toutes les occurrences ont été déplacées";
+  return `Événement déplacé au ${formatEventRange({ ...timing, allDay: event.allDay })}`;
 }
 
 /**
@@ -173,9 +173,9 @@ function useDeferredDeletes(run: Run, focus: EventFocus) {
       focus.request({});
       const dismiss = notify({
         message: isRecurring(event)
-          ? "All occurrences deleted"
-          : "Event deleted",
-        action: { label: "Undo", onAction: undo },
+          ? "Toutes les occurrences ont été supprimées"
+          : "Événement supprimé",
+        action: { label: "Annuler", onAction: undo },
         onClose: commit,
       });
       waiting.current.set(key, () => {
@@ -233,7 +233,7 @@ export function useEventChanges(focus: EventFocus) {
       focus.request({ wait: true, trigger });
       const id = `draft-${crypto.randomUUID()}`;
       const saved = await run({ type: "create", id, content }, "create");
-      if (saved) notify({ message: "Event created" });
+      if (saved) notify({ message: "Événement créé" });
       focus.retarget(
         saved ? { seriesId: saved.seriesId, start: saved.start } : {},
       );
@@ -242,7 +242,7 @@ export function useEventChanges(focus: EventFocus) {
     async save(event: CalendarEvent, content: EventContent) {
       focus.request({ seriesId: event.seriesId, start: content.start });
       const saved = await run({ type: "update", event, content }, "save");
-      if (saved) notify({ message: "Event saved" });
+      if (saved) notify({ message: "Événement enregistré" });
       return saved;
     },
     /** `content` is the event before the move; Undo restores it. */
@@ -261,7 +261,7 @@ export function useEventChanges(focus: EventFocus) {
       notify({
         message: timingMessage(event, timing),
         action: {
-          label: "Undo",
+          label: "Annuler",
           onAction: () => void undoMove(event, content, timing),
         },
       });

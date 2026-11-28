@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
+import { periodTitle } from "./format.ts";
 import {
   addDays,
-  periodTitle,
   shiftAnchor,
   startOfDay,
   viewRange,
@@ -14,11 +13,15 @@ import {
  * columns of 40 pixels cannot show a title.
  */
 export const compactWeekQuery = "(max-width: 599px)";
+/** Phone layout: app bar, bottom view switcher and sheets. */
+export const phoneLayoutQuery = "(max-width: 760px)";
+/** Fingers: periods follow swipes and neighbors are drawn beside them. */
+export const touchQuery = "(pointer: coarse)";
 const compactDays = 3;
 
 const isCompactWeek = (view: CalendarView, compact: boolean) =>
   compact && view === "week";
-/** The agenda moves and is named by month, but shows only that month. */
+/** The planning moves and is named by month, but shows only that month. */
 const unitOf = (view: CalendarView) => (view === "agenda" ? "month" : view);
 
 export function visibleRange(
@@ -47,43 +50,51 @@ export function shiftVisible(
   return addDays(startOfDay(anchor), direction * compactDays);
 }
 
-/**
- * Ref for the scrolling time grid. The grid takes keyboard focus so that
- * arrow keys scroll it even on a day without events to tab to. React does
- * not render these attributes, so it leaves them in place.
- */
-export function useTimeGridScroller() {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    element.tabIndex = 0;
-    element.setAttribute("role", "group");
-    element.setAttribute("aria-label", "Events by hour");
-  }, []);
-  return ref;
-}
-
 const labels: Record<CalendarView, string> = {
-  day: "Day",
-  week: "Week",
-  month: "Month",
-  agenda: "Agenda",
+  day: "Jour",
+  week: "Semaine",
+  month: "Mois",
+  agenda: "Planning",
 };
 
 /** Name of a view button and of the calendar surface. */
 export function viewLabel(view: CalendarView, compact: boolean) {
-  return isCompactWeek(view, compact) ? "3 days" : labels[view];
+  return isCompactWeek(view, compact) ? "3 jours" : labels[view];
 }
 
-/** Period after "Previous" or "Next". */
+const periodNames: Record<CalendarView, string> = {
+  day: "jour",
+  week: "semaine",
+  month: "mois",
+  agenda: "mois",
+};
+
+/** Period after "précédent" or "suivant": `Mois suivant`. */
 export function periodName(view: CalendarView, compact: boolean) {
-  return isCompactWeek(view, compact) ? "3 days" : unitOf(view);
+  return isCompactWeek(view, compact) ? "3 jours" : periodNames[view];
 }
 
-/** Period at the end of a sentence: "Nothing scheduled this week". */
+/** Buttons that move by one period. */
+export function stepLabel(
+  view: CalendarView,
+  compact: boolean,
+  direction: number,
+) {
+  if (isCompactWeek(view, compact))
+    return direction < 0 ? "3 jours précédents" : "3 jours suivants";
+  const name = periodNames[view];
+  const after = direction < 0 ? "précédent" : "suivant";
+  // Jour and mois are masculine, semaine is feminine.
+  const word = view === "week" ? `${after}e` : after;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${word}`;
+}
+
+/** Period at the end of a sentence: "Rien de prévu cette semaine". */
 export function thisPeriod(view: CalendarView, compact: boolean) {
-  return isCompactWeek(view, compact) ? "these 3 days" : `this ${unitOf(view)}`;
+  if (isCompactWeek(view, compact)) return "ces 3 jours";
+  if (view === "day") return "ce jour-là";
+  if (view === "week") return "cette semaine";
+  return "ce mois-ci";
 }
 
 /** Heading of the period shown: a day, a range of days or a month. */

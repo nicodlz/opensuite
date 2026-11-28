@@ -3,7 +3,7 @@ import { EventContentSchema, type CalendarEvent } from "@opensuite/contracts";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
-import { Dialog, DialogContent } from "../ui/dialog.tsx";
+import { Sheet } from "./sheet.tsx";
 import { useToast, type ToastOptions } from "../ui/toast.tsx";
 import { accountId, calendarClient } from "./client.ts";
 import type { EventFocus } from "./event-focus.ts";
@@ -99,7 +99,7 @@ function ReviewActions({
         data-autofocus={cancel || undefined}
         onClick={onBack}
       >
-        {cancel ? "Keep event" : "Back"}
+        {cancel ? "Conserver l’événement" : "Retour"}
       </Button>
       <Button
         className={cancel ? "cal-danger" : undefined}
@@ -119,7 +119,7 @@ function Actions({
   send,
 }: Pick<Flow, "request" | "onBack"> & { onClose: () => void; send: Send }) {
   const { state } = send;
-  if (state.step === "sending") return <Button disabled>Sending…</Button>;
+  if (state.step === "sending") return <Button disabled>Envoi…</Button>;
   if (state.step === "review")
     return <ReviewActions request={request} onBack={onBack} send={send} />;
   const pending =
@@ -131,19 +131,19 @@ function Actions({
     <>
       {state.step === "failed" && !retry && (
         <Button variant="ghost" onClick={onBack}>
-          Back
+          Retour
         </Button>
       )}
       <Button
         variant={pending || retry ? "ghost" : "primary"}
         onClick={onClose}
       >
-        Close
+        Fermer
       </Button>
       {pending && (
-        <Button onClick={() => send.check(pending)}>Check status</Button>
+        <Button onClick={() => send.check(pending)}>Vérifier l’état</Button>
       )}
-      {retry && <Button onClick={() => send.send(request)}>Try again</Button>}
+      {retry && <Button onClick={() => send.send(request)}>Réessayer</Button>}
     </>
   );
 }
@@ -162,18 +162,17 @@ function InvitationFlow(flow: Flow) {
   const unknown = step === "failed" && isUncertain(send.state.error);
   const close = () => onClose(unknown);
   return (
-    <Dialog
+    <Sheet
       open
       onOpenChange={(open) => {
         if (open || step === "sending") return;
         if (step === "done" || unknown) close();
         else onBack();
       }}
+      title={planWording(request.plan).title}
+      description={`« ${request.title} »`}
     >
-      <DialogContent
-        title={planWording(request.plan).title}
-        description={`“${request.title}”`}
-      >
+      {
         <div className="cal-invite">
           {notice ? (
             <NoticeText notice={notice} />
@@ -189,8 +188,8 @@ function InvitationFlow(flow: Flow) {
             />
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      }
+    </Sheet>
   );
 }
 
@@ -205,26 +204,32 @@ type Deps = {
   focus: EventFocus;
 };
 const unknownText =
-  "Esuno couldn't confirm the result of this change. Open the event in a moment to check its guests.";
+  "Esuno n’a pas pu confirmer le résultat de cette modification. Rouvrez l’événement dans un instant pour vérifier ses invités.";
 const pendingText =
-  "An earlier change to this event is still being sent to its guests. Open the event to check its status.";
+  "Une modification précédente de cet événement est encore en cours d’envoi à ses invités. Ouvrez l’événement pour vérifier son état.";
+const stopped = { moved: "déplacé", deleted: "supprimé" } as const;
 
 /**
  * The guests of an event changed outside the editor: null when it has none,
  * undefined when the change must stop, which was then explained.
  */
-async function guestsFor(deps: Deps, event: CalendarEvent, verb: string) {
+async function guestsFor(
+  deps: Deps,
+  event: CalendarEvent,
+  verb: keyof typeof stopped,
+) {
   try {
     const status = await fetchStatus(deps.queryClient, event);
     if (status?.pendingOperationId) deps.notify({ message: pendingText });
     else if (status?.cancelled && verb === "moved")
       deps.notify({
-        message: "This event was cancelled for its guests and can't be moved.",
+        message:
+          "Cet événement a été annulé pour ses invités et ne peut pas être déplacé.",
       });
     else return status;
   } catch {
     deps.notify({
-      message: `Calendar couldn't check this event's guests, so it wasn't ${verb}.`,
+      message: `Agenda n’a pas pu vérifier les invités de cet événement : il n’a donc pas été ${stopped[verb]}. Réessayez dans un instant.`,
     });
   }
   return undefined;
@@ -263,7 +268,7 @@ async function removeCancelled(deps: Deps, event: CalendarEvent) {
   } catch {
     deps.notify({
       message:
-        "The event was cancelled for its guests but is still in your calendar. Delete it again to remove it.",
+        "L’événement a été annulé pour ses invités mais figure toujours dans votre agenda. Supprimez-le à nouveau pour le retirer.",
     });
   }
   await deps.queryClient.invalidateQueries({ queryKey: eventsKey });

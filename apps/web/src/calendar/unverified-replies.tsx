@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { invitationsClient } from "../mail/client.ts";
 import { Button } from "../ui/button.tsx";
-import { Dialog, DialogContent } from "../ui/dialog.tsx";
+import { Sheet } from "./sheet.tsx";
 import { accountId } from "./client.ts";
 import { organizerKey } from "./organizer.ts";
 import {
@@ -20,11 +20,11 @@ function ReplyText({ reply }: { reply: CheckedReply }) {
   const occurrence = occurrenceLabel(reply.occurrence);
   return (
     <>
-      <strong>{reply.from.join(", ") || "Unknown sender"}</strong> answered{" "}
-      {partstatLabel(answer)} to “{reply.event.title || "(No title)"}”
-      {occurrence && ` on ${occurrence}`}. {replyResults[reply.result]}
+      <strong>{reply.from.join(", ") || "Expéditeur inconnu"}</strong> a répondu
+      « {partstatLabel(answer)} » à « {reply.event.title || "(Sans titre)"} »
+      {occurrence && ` pour le ${occurrence}`}. {replyResults[reply.result]}
       {reply.verificationPending &&
-        " Verification couldn't be completed; Esuno tries again later."}
+        " La vérification n’a pas pu aboutir ; Esuno réessaiera plus tard."}
     </>
   );
 }
@@ -46,9 +46,9 @@ function ReplyList({ ids }: { ids: string[] }) {
           {reply.data ? (
             <ReplyText reply={reply.data} />
           ) : reply.isError ? (
-            "This answer couldn't be checked."
+            "Impossible de vérifier cette réponse. Utilisez « Vérifier à nouveau » pour réessayer."
           ) : (
-            "Checking…"
+            "Vérification…"
           )}
         </li>
       ))}
@@ -70,49 +70,55 @@ export function UnverifiedReplies() {
   if (list.isError)
     return (
       <div className="cal-banner" role="alert">
-        <span>{"Calendar couldn't check for unverified guest answers."}</span>
+        <span>
+          {
+            "Agenda n’a pas pu rechercher les réponses d’invités non vérifiées. Réessayez dans un instant."
+          }
+        </span>
         <Button
           variant="secondary"
           size="small"
           disabled={list.isFetching}
           onClick={() => void list.refetch()}
         >
-          Retry
+          Réessayer
         </Button>
       </div>
     );
   const ids = list.data?.messageIds ?? [];
   if (ids.length === 0) return null;
-  const more = list.data?.nextCursor ? " or more" : "";
+  const more = list.data?.nextCursor ? " ou plus" : "";
   const count =
     ids.length === 1
-      ? "1 guest answer couldn't be verified and isn't counted."
-      : `${String(ids.length)}${more} guest answers couldn't be verified and aren't counted.`;
+      ? "1 réponse d’invité n’a pas pu être vérifiée et n’est pas comptée."
+      : `${String(ids.length)}${more} réponses d’invités n’ont pas pu être vérifiées et ne sont pas comptées.`;
   return (
     <div className="cal-banner cal-banner-info">
       <span>{count}</span>
       <Button variant="secondary" size="small" onClick={() => setOpen(true)}>
-        Review
+        Consulter
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          title="Unverified guest answers"
-          description="Esuno couldn't confirm who sent these answers, so guest lists don't count them. Don't rely on them."
-        >
+      <Sheet
+        open={open}
+        onOpenChange={setOpen}
+        title="Réponses d’invités non vérifiées"
+        description="Esuno n’a pas pu confirmer qui a envoyé ces réponses : les listes d’invités ne les comptent donc pas. Ne vous y fiez pas."
+      >
+        <>
           {open && <ReplyList ids={ids} />}
-          <div className="dialog-actions">
+          <div className="dialog-actions cal-dialog-actions">
             <Button
               variant="ghost"
               onClick={() =>
                 void queryClient.invalidateQueries({ queryKey: organizerKey })
               }
             >
-              Check again
+              Vérifier à nouveau
             </Button>
-            <Button onClick={() => setOpen(false)}>Close</Button>
+            <Button onClick={() => setOpen(false)}>Fermer</Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </>
+      </Sheet>
     </div>
   );
 }

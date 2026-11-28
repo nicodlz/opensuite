@@ -6,6 +6,7 @@ import { invitationsClient } from "../mail/client.ts";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
 import { accountId } from "./client.ts";
+import { formatTime } from "./format.ts";
 import { isRecurring } from "./model.ts";
 import { useGuestStatus, useSenders } from "./organizer.ts";
 import { NoticeText } from "./invitation-dialog.tsx";
@@ -78,14 +79,15 @@ export type Guests = ReturnType<typeof useGuests>;
 /** Why the editor cannot save right now, if it cannot. */
 export function saveBlock(guests: Guests) {
   const { mode, list, sender, senders } = guests;
-  if (mode === "loading") return "Loading guests…";
-  if (mode === "error") return "Guests couldn't be loaded.";
-  if (mode === "cancelled") return "This event was cancelled.";
-  if (mode === "pending") return "An earlier change is still being sent.";
+  if (mode === "loading") return "Chargement des invités…";
+  if (mode === "error") return "Impossible de charger les invités.";
+  if (mode === "cancelled") return "Cet événement a été annulé.";
+  if (mode === "pending")
+    return "Une modification précédente est encore en cours d’envoi.";
   if (mode === "new" && list.length > 0 && !sender)
     return senders.failed
-      ? "Your sending addresses couldn't be loaded."
-      : "Loading your sending addresses…";
+      ? "Impossible de charger vos adresses d’envoi."
+      : "Chargement de vos adresses d’envoi…";
   return "";
 }
 
@@ -110,7 +112,7 @@ export function invitationFor(
       after.recurrence !== "none" || (event ? isRecurring(event) : false),
   };
   return {
-    title: after.title || "(No title)",
+    title: after.title || "(Sans titre)",
     plan: planInvitations(mode === "new" ? null : known, list, options),
     input: {
       accountId,
@@ -136,7 +138,7 @@ function GuestRow({
   onRemove: (() => void) | null;
 }) {
   const label = isNew
-    ? "Will be invited"
+    ? "À inviter"
     : answer
       ? partstatLabel(answer.series ?? "NEEDS-ACTION")
       : null;
@@ -150,15 +152,15 @@ function GuestRow({
       )}
       {answer?.occurrences.map((item) => (
         <span key={item.label} className="cal-guest-occurrence">
-          {partstatLabel(item.partstat)} on {item.label}
+          {partstatLabel(item.partstat)} le {item.label}
         </span>
       ))}
       {onRemove && (
         <button
           type="button"
           className="cal-icon-button cal-guest-remove"
-          aria-label={`Remove ${email}`}
-          title="Remove"
+          aria-label={`Retirer ${email}`}
+          title="Retirer"
           onClick={onRemove}
         >
           <Icon name="close" size={16} />
@@ -197,8 +199,8 @@ function AddGuests({
           inputMode="email"
           autoComplete="email"
           className="field-input"
-          aria-label="Add guests"
-          placeholder="Add guests by email"
+          aria-label="Ajouter des invités"
+          placeholder="Ajouter des invités par e-mail"
           aria-invalid={Boolean(error)}
           value={text}
           onChange={(event) => {
@@ -208,7 +210,7 @@ function AddGuests({
           onKeyDown={key}
         />
         <Button type="button" variant="secondary" onClick={add}>
-          Add
+          Ajouter
         </Button>
       </div>
       {error && (
@@ -225,12 +227,12 @@ function Sender({ guests }: { guests: Guests }) {
   if (mode !== "new")
     return (
       <p className="cal-guests-note">
-        Organizer: {sender}
+        Organisateur : {sender}
         {!senders.loading && !senders.options.includes(sender) && (
           <>
             {" "}
-            (you can no longer send from this address, so changes will be
-            refused)
+            (vous ne pouvez plus envoyer depuis cette adresse, les modifications
+            seront donc refusées)
           </>
         )}
       </p>
@@ -238,7 +240,7 @@ function Sender({ guests }: { guests: Guests }) {
   return (
     <>
       <label className="field">
-        <span className="field-label">Send invitations from</span>
+        <span className="field-label">Envoyer les invitations depuis</span>
         <select
           className="field-input"
           value={sender}
@@ -254,9 +256,9 @@ function Sender({ guests }: { guests: Guests }) {
       </label>
       {senders.failed && (
         <div className="cal-guests-status" role="alert">
-          <p>{"Your sending addresses couldn't be loaded."}</p>
+          <p>{"Impossible de charger vos adresses d’envoi."}</p>
           <Button type="button" size="small" onClick={senders.retry}>
-            Retry
+            Réessayer
           </Button>
         </div>
       )}
@@ -267,31 +269,29 @@ function Sender({ guests }: { guests: Guests }) {
 function StatusLine({ guests }: { guests: Guests }) {
   const { status, answers, mode, check } = guests;
   const pending = status.data?.pendingOperationId;
-  const checked = new Date(status.dataUpdatedAt).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const checked = formatTime(new Date(status.dataUpdatedAt));
   return (
     <div className="cal-guests-status">
       {mode === "cancelled" && (
         <p>
           {
-            "This event was cancelled and its guests were sent a cancellation. It can't be changed."
+            "Cet événement a été annulé et une annulation a été envoyée à ses invités. Il ne peut plus être modifié."
           }
         </p>
       )}
       {pending && (
         <output>
-          An earlier change is still being sent to the guests.{" "}
-          {check.isError && "Its status couldn't be checked."}
+          Une modification précédente est encore en cours d’envoi aux invités.{" "}
+          {check.isError &&
+            "Impossible de vérifier son état. Réessayez dans un instant."}
         </output>
       )}
       {check.data && <NoticeText notice={checkNotice(check.data)} />}
       <output className="cal-guests-summary">{answerSummary(answers)}</output>
       <p className="cal-guests-note">
         {status.isError
-          ? "Answers couldn't be refreshed."
-          : `Answers checked at ${checked}.`}
+          ? "Impossible d’actualiser les réponses. Réessayez dans un instant."
+          : `Réponses vérifiées à ${checked}.`}
       </p>
       <div className="cal-guests-tools">
         {pending && (
@@ -301,7 +301,7 @@ function StatusLine({ guests }: { guests: Guests }) {
             disabled={check.isPending}
             onClick={() => check.mutate(pending)}
           >
-            Check status
+            Vérifier l’état
           </Button>
         )}
         <Button
@@ -311,7 +311,7 @@ function StatusLine({ guests }: { guests: Guests }) {
           disabled={status.isFetching}
           onClick={() => void status.refetch()}
         >
-          {status.isFetching ? "Refreshing…" : "Refresh answers"}
+          {status.isFetching ? "Actualisation…" : "Actualiser les réponses"}
         </Button>
       </div>
     </div>
@@ -331,19 +331,21 @@ export function GuestsField({ guests }: { guests: Guests }) {
   };
   return (
     <fieldset className="cal-guests">
-      <legend className="field-label">Guests</legend>
+      <legend className="field-label">Invités</legend>
       {mode === "plain" && (
         <p className="cal-guests-note">
-          Guests are invited when an event is created. To invite people, create
-          a new event with them.
+          Les invités ne peuvent être ajoutés qu’à la création d’un événement.
+          Pour inviter des personnes, créez un nouvel événement avec elles.
         </p>
       )}
-      {mode === "loading" && <p className="cal-guests-note">Loading guests…</p>}
+      {mode === "loading" && (
+        <p className="cal-guests-note">Chargement des invités…</p>
+      )}
       {mode === "error" && (
         <div className="cal-guests-status" role="alert">
           <p>
             {
-              "This event's guests couldn't be loaded, so it can't be saved yet."
+              "Impossible de charger les invités de cet événement : il ne peut pas encore être enregistré."
             }
           </p>
           <Button
@@ -351,7 +353,7 @@ export function GuestsField({ guests }: { guests: Guests }) {
             size="small"
             onClick={() => void guests.status.refetch()}
           >
-            Retry
+            Réessayer
           </Button>
         </div>
       )}
@@ -360,7 +362,7 @@ export function GuestsField({ guests }: { guests: Guests }) {
       )}
       {editable && <AddGuests guests={guests} input={input} />}
       {list.length > 0 && (
-        <ul className="cal-guest-list" aria-label="Guest list">
+        <ul className="cal-guest-list" aria-label="Liste des invités">
           {list.map((email) => (
             <GuestRow
               key={email}
@@ -374,7 +376,10 @@ export function GuestsField({ guests }: { guests: Guests }) {
       )}
       {removed.length > 0 && (
         <p className="cal-guests-note">
-          Removed, will get a cancellation: {removed.join(", ")}
+          {removed.length === 1
+            ? "Retiré, recevra une annulation : "
+            : "Retirés, recevront une annulation : "}
+          {removed.join(", ")}
         </p>
       )}
       {mode !== "new" && guests.status.data && <StatusLine guests={guests} />}

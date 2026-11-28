@@ -19,13 +19,12 @@ import {
   ReminderField,
   RepeatField,
   WhenFields,
+  ZoneField,
   type Update,
 } from "./editor-fields.tsx";
 import { GuestsField, invitationFor, saveBlock, useGuests } from "./guests.tsx";
-import { formFromEvent, timingFromForm, type EventForm } from "./model.ts";
+import { formFromEvent, timingFromForm, type EventForm } from "./form.ts";
 import type { InvitationRequest } from "./organizer-model.ts";
-
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Focuses the title and saves on Ctrl or Cmd + Enter. */
 function useEditorKeys(
@@ -60,14 +59,14 @@ function EditorActions({
         <output className="cal-editor-block">{block}</output>
       ) : (
         <span className="cal-editor-hint">
-          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to save
+          <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> pour enregistrer
         </span>
       )}
       <Button type="button" variant="ghost" onClick={onCancel}>
-        Cancel
+        Annuler
       </Button>
       <Button type="submit" disabled={disabled || block !== ""}>
-        Save
+        Enregistrer
       </Button>
     </div>
   );
@@ -91,10 +90,9 @@ function editedContent(
     calendarId,
     location: form.location.trim(),
     description: form.description,
-    // Keep the event's own zone: a different zone moves the series and
-    // drops its exceptions. All-day events have none, so a timed version
-    // uses this browser's zone.
-    timeZone: content.allDay && !form.allDay ? timeZone : content.timeZone,
+    // The form starts in the event's own zone (a different zone moves a
+    // series and drops its exceptions); all-day events keep theirs.
+    timeZone: form.allDay ? content.timeZone : form.timeZone,
     ...timing,
   };
 }
@@ -116,7 +114,8 @@ function DetailFields({ form, update }: { form: EventForm; update: Update }) {
   return (
     <>
       <TextField
-        label="Location"
+        label="Lieu"
+        placeholder="Ajouter un lieu ou un lien de visioconférence"
         maxLength={500}
         value={form.location}
         onChange={(change) => update({ location: change.target.value })}
@@ -186,13 +185,14 @@ export function EventEditor({
     <form className="cal-editor" ref={formRef} onSubmit={submit}>
       <TextField
         ref={titleRef}
-        label="Title"
-        placeholder="Add title"
+        label="Titre"
+        placeholder="Ajouter un titre"
         maxLength={500}
         value={form.title}
         onChange={(change) => update({ title: change.target.value })}
       />
       <WhenFields form={form} setForm={setForm} update={update} error={error} />
+      <ZoneField form={form} update={update} />
       <div className="cal-editor-pair">
         <RepeatField form={form} update={update} />
         <CalendarSelect
@@ -202,7 +202,7 @@ export function EventEditor({
           disabled={guests.mode !== "new" && withGuests}
           onChange={(picked) => update({ calendarId: picked })}
         >
-          <span className="field-label">Calendar</span>
+          <span className="field-label">Agenda</span>
         </CalendarSelect>
       </div>
       <ReminderField

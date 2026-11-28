@@ -20,33 +20,34 @@ import {
   eventEnd,
   eventStart,
   floorMinutes,
-  formFromEvent,
   formatEventRange,
   isCalendarView,
   fromAllDay,
-  fromInputs,
   hiddenCounts,
   isSpanning,
   layoutColumns,
   matchesSearch,
   moveTo,
   overlapsRange,
-  periodTitle,
   rangeDays,
   resizeTo,
   shiftAnchor,
   shiftDays,
-  shiftFormStart,
   snapMinutes,
   spanLanes,
   startOfWeek,
-  textColorFor,
   timedSegments,
-  timingFromForm,
   toAllDay,
   viewRange,
   wallMinutes,
 } from "../src/calendar/model.ts";
+import {
+  formFromEvent,
+  fromInputs,
+  shiftFormStart,
+  timingFromForm,
+} from "../src/calendar/form.ts";
+import { periodTitle, textColorFor } from "../src/calendar/format.ts";
 
 beforeAll(() => {
   // Europe/Paris leaves summer time on Sunday 25 October 2026 (25 hours) and

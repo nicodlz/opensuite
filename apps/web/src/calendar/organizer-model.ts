@@ -5,7 +5,8 @@ import {
   type invitationsContract,
 } from "@opensuite/contracts";
 import type { InferContractRouterOutputs } from "@orpc/contract";
-import { failureCode, participation } from "../mail/invitation-model.ts";
+import { failureCode } from "../mail/invitation-model.ts";
+import { calendarLocale } from "./format.ts";
 
 type Outputs = InferContractRouterOutputs<typeof invitationsContract>;
 export type OrganizerStatus = Outputs["organizedStatus"];
@@ -24,16 +25,19 @@ export function parseGuests(text: string, current: string[], self: string) {
   for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
     const parsed = address.safeParse(part.replace(/^<|>$/g, "").toLowerCase());
     if (!parsed.success)
-      return { added, error: `“${part}” isn't a valid email address.` };
+      return {
+        added,
+        error: `« ${part} » n’est pas une adresse e-mail valide.`,
+      };
     if (parsed.data === self.toLowerCase())
-      return { added, error: "You're the organizer, not a guest." };
+      return { added, error: "Vous êtes l’organisateur, pas un invité." };
     if (!current.includes(parsed.data) && !added.includes(parsed.data))
       added.push(parsed.data);
   }
   if (current.length + added.length > guestLimit)
     return {
       added: [],
-      error: `An event can have up to ${String(guestLimit)} guests.`,
+      error: `Un événement peut avoir jusqu’à ${String(guestLimit)} invités.`,
     };
   return { added, error: "" };
 }
@@ -76,7 +80,7 @@ export function planInvitations(
 }
 
 const guests = (count: number) =>
-  count === 1 ? "1 guest" : `${String(count)} guests`;
+  count === 1 ? "1 invité" : `${String(count)} invités`;
 export const recipientsOf = (plan: InvitationPlan) => [
   ...plan.invite,
   ...plan.update,
@@ -87,8 +91,8 @@ export const recipientsOf = (plan: InvitationPlan) => [
 export function planGroups(plan: InvitationPlan) {
   return [
     { label: "Invitation", recipients: plan.invite },
-    { label: "Updated invitation", recipients: plan.update },
-    { label: "Cancellation", recipients: plan.cancel },
+    { label: "Invitation mise à jour", recipients: plan.update },
+    { label: "Annulation", recipients: plan.cancel },
   ].filter((group) => group.recipients.length > 0);
 }
 
@@ -97,24 +101,30 @@ export function planWording(plan: InvitationPlan) {
   const total = guests(recipientsOf(plan).length);
   if (plan.kind === "cancel")
     return {
-      title: "Cancel event for everyone?",
-      action: "Cancel event and notify guests",
+      title: "Annuler l’événement pour tout le monde ?",
+      action: "Annuler l’événement et prévenir les invités",
       notes: [
-        `A cancellation goes to ${total}. The event is then removed from your calendar. This can't be undone.`,
+        `Une annulation est envoyée à ${total}. L’événement est ensuite retiré de votre agenda. Cette action est irréversible.`,
       ],
     };
   const notes = [
-    `Messages are sent from ${plan.organizer} to ${total}. Esuno hands them to your mail server and can't confirm that they arrive.`,
+    `Les messages sont envoyés depuis ${plan.organizer} à ${total}. Esuno les transmet à votre serveur de messagerie et ne peut pas confirmer qu’ils arrivent.`,
   ];
   if (plan.kind === "update" && plan.recurring)
-    notes.push("Changes apply to every occurrence.");
+    notes.push("Les modifications s’appliquent à toutes les occurrences.");
   if (plan.reset && plan.update.length > 0)
     notes.push(
-      "The time or repetition changed, so guests are asked to answer again.",
+      "L’horaire ou la répétition a changé : les invités devront répondre à nouveau.",
     );
   return {
-    title: plan.kind === "create" ? "Send invitations?" : "Send updates?",
-    action: plan.kind === "create" ? "Send invitations" : "Save and send",
+    title:
+      plan.kind === "create"
+        ? "Envoyer les invitations ?"
+        : "Envoyer les mises à jour ?",
+    action:
+      plan.kind === "create"
+        ? "Envoyer les invitations"
+        : "Enregistrer et envoyer",
     notes,
   };
 }
@@ -122,13 +132,13 @@ export function planWording(plan: InvitationPlan) {
 export type Tone = "success" | "pending" | "danger";
 export type Notice = { tone: Tone; text: string; details: string[] };
 const reasons = {
-  sender_unavailable: "your sending address is no longer available",
-  submission_rejected: "the mail server refused the message",
+  sender_unavailable: "votre adresse d’envoi n’est plus disponible",
+  submission_rejected: "le serveur de messagerie a refusé le message",
 } as const;
 const messages = {
-  create: "Invitations",
-  update: "Updates",
-  cancel: "Cancellations",
+  create: { some: "Invitations", none: "Aucune invitation" },
+  update: { some: "Mises à jour", none: "Aucune mise à jour" },
+  cancel: { some: "Annulations", none: "Aucune annulation" },
 };
 
 /** What a send reported, without claiming that anything was delivered. */
@@ -139,7 +149,7 @@ export function resultNotice(
   if (result.state === "pending" || result.state === "applied")
     return {
       tone: "pending",
-      text: "The event is saved, but sending isn't finished yet. Check the status again in a moment.",
+      text: "L’événement est enregistré, mais l’envoi n’est pas encore terminé. Vérifiez à nouveau l’état dans un instant.",
       details: [],
     };
   const failed = result.failedRecipients ?? [];
@@ -147,8 +157,8 @@ export function resultNotice(
   const what = messages[plan.kind];
   const text =
     handed > 0
-      ? `${what} handed to your mail server for ${guests(handed)}. Delivery isn't confirmed.`
-      : `No ${what.toLowerCase()} could be handed to your mail server.`;
+      ? `${what.some} transmises à votre serveur de messagerie pour ${guests(handed)}. La remise n’est pas confirmée.`
+      : `${what.none} n’a pu être transmise à votre serveur de messagerie.`;
   return {
     tone: failed.length ? "danger" : "success",
     text,
@@ -157,7 +167,7 @@ export function resultNotice(
 }
 const notSent = (result: OrganizerResult) =>
   (result.failedRecipients ?? []).map(
-    (item) => `Not sent to ${item.email}: ${reasons[item.reason]}.`,
+    (item) => `Non envoyé à ${item.email} : ${reasons[item.reason]}.`,
   );
 
 /** The outcome of an earlier change, checked from its event's guest list. */
@@ -165,19 +175,19 @@ export function checkNotice(result: OrganizerResult): Notice {
   if (result.state === "pending" || result.state === "applied")
     return {
       tone: "pending",
-      text: "The earlier change still isn't fully sent. Check again in a moment.",
+      text: "La modification précédente n’est toujours pas entièrement envoyée. Vérifiez à nouveau dans un instant.",
       details: [],
     };
   const details = notSent(result);
   return details.length
     ? {
         tone: "danger",
-        text: "The earlier change was sent, except to these guests:",
+        text: "La modification précédente a été envoyée, sauf à ces invités :",
         details,
       }
     : {
         tone: "success",
-        text: "The earlier change was handed to your mail server. Delivery isn't confirmed.",
+        text: "La modification précédente a été transmise à votre serveur de messagerie. La remise n’est pas confirmée.",
         details: [],
       };
 }
@@ -187,20 +197,20 @@ export function failureNotice(error: unknown): Notice {
   const code = failureCode(error);
   const refused = {
     CONFLICT:
-      "The event changed elsewhere, or an earlier change is still being sent. Nothing was sent. Close this and open the event again.",
+      "L’événement a été modifié ailleurs, ou une modification précédente est encore en cours d’envoi. Rien n’a été envoyé. Fermez cette fenêtre et rouvrez l’événement.",
     FORBIDDEN:
-      "You can't send from this address or change this calendar. Nothing was sent.",
+      "Vous ne pouvez pas envoyer depuis cette adresse ni modifier cet agenda. Rien n’a été envoyé.",
     NOT_FOUND:
-      "This event no longer exists or has no invitations. Nothing was sent.",
+      "Cet événement n’existe plus ou n’a pas d’invitations. Rien n’a été envoyé.",
     VALIDATION:
-      "These details can't be sent: events with guests can't have reminders or move to another calendar. Nothing was sent.",
+      "Ces détails ne peuvent pas être envoyés : un événement avec des invités ne peut ni avoir de rappel ni changer d’agenda. Rien n’a été envoyé.",
     TOO_MANY_REQUESTS:
-      "Too many messages were sent recently. Nothing was sent; try again later.",
+      "Trop de messages ont été envoyés récemment. Rien n’a été envoyé ; réessayez plus tard.",
   } as const;
   if (code === "UNCERTAIN")
     return {
       tone: "pending",
-      text: "Esuno couldn't confirm whether the messages were sent. Trying again is safe: each guest gets this change at most once.",
+      text: "Esuno n’a pas pu confirmer l’envoi des messages. Vous pouvez réessayer sans risque : chaque invité reçoit cette modification au plus une fois.",
       details: [],
     };
   return { tone: "danger", text: refused[code], details: [] };
@@ -210,23 +220,33 @@ export function failureNotice(error: unknown): Notice {
 export const isUncertain = (error: unknown) =>
   failureCode(error) === "UNCERTAIN";
 
+const participation: Partial<Record<string, string>> = {
+  ACCEPTED: "Accepté",
+  TENTATIVE: "Peut-être",
+  DECLINED: "Refusé",
+  "NEEDS-ACTION": "En attente",
+  DELEGATED: "Délégué",
+};
 export const partstatLabel = (partstat: string) =>
-  participation[partstat.toUpperCase()] ?? "Unknown answer";
+  participation[partstat.toUpperCase()] ?? "Réponse inconnue";
 
 /** A readable name for an occurrence key of the service, if it is one. */
 export function occurrenceLabel(occurrence: string) {
   const [kind = "", value = ""] = occurrence.split(/:(.*)/s);
   const day = { weekday: "short", month: "short", day: "numeric" } as const;
   if (kind === "instant" && /^\d+$/.test(value))
-    return new Date(Number(value)).toLocaleString(undefined, {
+    return new Date(Number(value)).toLocaleString(calendarLocale, {
       ...day,
       hour: "numeric",
       minute: "2-digit",
     });
   if (kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value))
-    return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, day);
+    return new Date(`${value}T00:00:00`).toLocaleDateString(
+      calendarLocale,
+      day,
+    );
   if (kind === "floating" && !Number.isNaN(Date.parse(value)))
-    return new Date(value).toLocaleString(undefined, {
+    return new Date(value).toLocaleString(calendarLocale, {
       ...day,
       hour: "numeric",
       minute: "2-digit",
@@ -263,7 +283,7 @@ export function answerSummary(answers: Map<string, GuestAnswer>) {
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts]
-    .map(([label, count]) => `${label}: ${String(count)}`)
+    .map(([label, count]) => `${label} : ${String(count)}`)
     .join(", ");
 }
 
@@ -295,10 +315,11 @@ export type InvitationRequest = {
 
 /** Messages about guest replies that could not be counted. */
 export const replyResults: Record<CheckedReply["result"], string> = {
-  applied: "Counted in the guest list.",
-  pending: "Counted once the current change has been sent.",
-  unverified: "Not counted: Esuno couldn't confirm who sent it.",
-  stale: "Not counted: it answers an earlier version of the event.",
-  duplicate: "Already counted.",
-  conflict: "Not counted: it doesn't match a current guest or occurrence.",
+  applied: "Comptée dans la liste des invités.",
+  pending: "Sera comptée une fois la modification en cours envoyée.",
+  unverified: "Non comptée : Esuno n’a pas pu confirmer qui l’a envoyée.",
+  stale: "Non comptée : elle répond à une version précédente de l’événement.",
+  duplicate: "Déjà comptée.",
+  conflict:
+    "Non comptée : elle ne correspond à aucun invité ni aucune occurrence actuels.",
 };
