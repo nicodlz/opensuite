@@ -95,6 +95,7 @@ const Env = z.object({
   DRIVE_INTERNAL_TOKEN_FILE: z.string().min(1).optional(),
   DRIVE_ENTITLEMENTS_API: z.url().optional(),
 });
+export type Config = z.infer<typeof Env>;
 export const loadConfig = (environment: NodeJS.ProcessEnv) => {
   const parsed = Env.safeParse({
     ...environment,

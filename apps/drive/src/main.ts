@@ -1,5 +1,4 @@
 import { createReadinessService, probe } from "@opensuite/core";
-import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { PrismaClient } from "./db/generated/index.js";
 import { createStorage } from "./adapters/storage.ts";
@@ -7,39 +6,12 @@ import { httpSessionVerifier } from "./adapters/session.ts";
 import { httpEntitlements, httpQuotaRefresh } from "./adapters/entitlements.ts";
 import { httpAccountDirectory } from "./adapters/accounts.ts";
 import { linkKey } from "./sharing/tokens.ts";
-import { loadConfig } from "./config.ts";
+import { loadRuntimeConfig, readServiceTokens } from "./runtime.ts";
 import { createDrive } from "./services/drive.ts";
+import { createApiTokens } from "./services/api-tokens.ts";
 import { buildServer } from "./server.ts";
 
-const env = { ...process.env };
-if (env["DRIVE_INTERNAL_TOKEN_OVERRIDE_FILE"])
-  env["DRIVE_INTERNAL_TOKEN_FILE"] = env["DRIVE_INTERNAL_TOKEN_OVERRIDE_FILE"];
-if (
-  env["DRIVE_DATABASE_URL"] === undefined &&
-  env["DRIVE_DATABASE_PASSWORD_FILE"] !== undefined
-) {
-  const password = (
-    await readFile(env["DRIVE_DATABASE_PASSWORD_FILE"], "utf8")
-  ).trim();
-  const url = new URL("postgresql://postgres:5432/");
-  url.username = "opensuite_drive";
-  url.password = password;
-  url.pathname = `/${encodeURIComponent(env["POSTGRES_DRIVE_DB"] ?? "opensuite_drive")}`;
-  env["DRIVE_DATABASE_URL"] = url.toString();
-}
-if (env["DRIVE_S3_SECRET_KEY_FILE"] !== undefined) {
-  env["DRIVE_S3_SECRET_KEY"] = (
-    await readFile(env["DRIVE_S3_SECRET_KEY_FILE"], "utf8")
-  ).trim();
-}
-const result = loadConfig(env);
-if (result.isErr()) {
-  process.stderr.write(
-    `${JSON.stringify({ message: "invalid Drive configuration", issues: result.error.issues })}\n`,
-  );
-  process.exit(1);
-}
-const config = result.value;
+const config = await loadRuntimeConfig();
 const db = new PrismaClient({
   datasources: { db: { url: config.DRIVE_DATABASE_URL } },
 });
@@ -65,22 +37,7 @@ const readiness = createReadinessService({
   monotonicMs: () => performance.now(),
 });
 
-const configuredToken =
-  config.DRIVE_ENTITLEMENTS_TOKEN_FILE === undefined
-    ? undefined
-    : (await readFile(config.DRIVE_ENTITLEMENTS_TOKEN_FILE, "utf8")).trim();
-if (configuredToken !== undefined && configuredToken.length < 32) {
-  process.stderr.write("invalid Drive entitlements token\n");
-  process.exit(1);
-}
-const internalToken =
-  config.DRIVE_INTERNAL_TOKEN_FILE === undefined
-    ? configuredToken
-    : (await readFile(config.DRIVE_INTERNAL_TOKEN_FILE, "utf8")).trim();
-if (internalToken !== undefined && internalToken.length < 32) {
-  process.stderr.write("invalid Drive internal token\n");
-  process.exit(1);
-}
+const { configuredToken, internalToken } = await readServiceTokens(config);
 const token =
   config.ESUNO_DEPLOYMENT_MODE === "cloud"
     ? (configuredToken ?? internalToken)
@@ -89,6 +46,11 @@ if (config.ESUNO_DEPLOYMENT_MODE === "cloud" && token === undefined) {
   process.stderr.write("Cloud Drive requires an entitlements token\n");
   process.exit(1);
 }
+// Sharing by address, copyable links and API tokens need the internal token.
+const accounts =
+  internalToken === undefined
+    ? undefined
+    : httpAccountDirectory(config.DRIVE_SESSION_API, internalToken);
 const drive = createDrive(
   db,
   storage,
@@ -104,13 +66,9 @@ const drive = createDrive(
         config.DRIVE_ENTITLEMENTS_API ?? config.DRIVE_SESSION_API,
         token,
       ),
-  // Sharing by address and copyable links need the internal service token.
-  internalToken === undefined
+  internalToken === undefined || accounts === undefined
     ? {}
-    : {
-        accounts: httpAccountDirectory(config.DRIVE_SESSION_API, internalToken),
-        linkKey: linkKey(internalToken),
-      },
+    : { accounts, linkKey: linkKey(internalToken) },
 );
 const app = buildServer(
   drive,
@@ -126,6 +84,7 @@ const app = buildServer(
     maxEntries: config.DRIVE_ZIP_MAX_ENTRIES,
     maxBytes: config.DRIVE_ZIP_MAX_BYTES,
   },
+  accounts === undefined ? undefined : createApiTokens(db, accounts),
 );
 let sweepTask: Promise<void> | undefined;
 const runSweep = async () => {
