@@ -48,7 +48,12 @@ const viewKeys: Record<"d" | "w" | "m" | "a", CalendarView> = {
 /** Marks the page as running inside an Esuno app (see calendar.css). */
 function useAppMarker() {
   useEffect(() => {
-    if (!isEsunoApp()) return undefined;
+    // The shell bridge already marks the page with its flavor; keep it.
+    if (
+      !isEsunoApp() ||
+      document.documentElement.dataset["esunoApp"] !== undefined
+    )
+      return undefined;
     document.documentElement.dataset["esunoApp"] = "";
     return () => {
       delete document.documentElement.dataset["esunoApp"];

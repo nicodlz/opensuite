@@ -13,7 +13,7 @@ declare global {
     /** Bridge injected by the Esuno apps; absent in browsers. */
     EsunoNative?: {
       haptic?: (kind?: string) => void;
-      openApp?: (app: NativeApp) => void;
+      openApp?: (app: string, path?: string) => unknown;
       signOut?: () => void;
       setSystemBars?: (options: { dark: boolean }) => void;
       /** Notification permission of the app: a permission name or boolean. */
@@ -98,12 +98,27 @@ export function haptic(kind: HapticKind = "light") {
 
 /**
  * Asks the Android shell to open an application. Returns false when the page
- * runs in a browser or the shell has no bridge, so the caller navigates.
+ * runs in a browser or the shell has no bridge, so the caller navigates. When
+ * the shell cannot open the app (not installed, unknown), it falls back to
+ * navigating to `fallback` in this page.
  */
-export function openNative(app: NativeApp) {
+export function openNative(app: NativeApp, fallback: string) {
   const open = window.EsunoNative?.openApp;
   if (!isEsunoApp() || typeof open !== "function") return false;
-  open(app);
+  // Contacts live inside the Mail app.
+  const [target, path] =
+    app === "contacts" ? ["mail", "/contacts"] : [app, undefined];
+  const navigate = () => window.location.assign(fallback);
+  try {
+    void Promise.resolve(open(target, path))
+      .then((opened) => {
+        if (opened === false) navigate();
+        return undefined;
+      })
+      .catch(navigate);
+  } catch {
+    navigate();
+  }
   return true;
 }
 
@@ -130,7 +145,12 @@ export function nativePushAvailable() {
 
 /** Reads a bridge answer (sync or promise, name or boolean) as a permission. */
 async function asPermission(answer: unknown): Promise<NotificationPermission> {
-  const value: unknown = await answer;
+  const raw: unknown = await answer;
+  // The shell answers { permission, token, registered, products }.
+  const value: unknown =
+    typeof raw === "object" && raw !== null && "permission" in raw
+      ? raw.permission
+      : raw;
   if (value === true || value === "granted") return "granted";
   if (value === false || value === "denied") return "denied";
   return "default";

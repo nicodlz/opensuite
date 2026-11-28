@@ -56,7 +56,7 @@ function AppTile({ tile }: { tile: Tile }) {
         className="hub-tile"
         href={tile.href()}
         onClick={(event) => {
-          if (openNative(tile.app)) event.preventDefault();
+          if (openNative(tile.app, tile.href())) event.preventDefault();
         }}
       >
         <span className="hub-tile-icon" aria-hidden="true">
