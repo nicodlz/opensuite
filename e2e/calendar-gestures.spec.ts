@@ -10,10 +10,24 @@ test.use({
   hasTouch: true,
 });
 
+/** Runs `run` for steps 1 to `count`, one after the other (a finger moves). */
+async function inSequence(
+  count: number,
+  run: (step: number) => Promise<void>,
+  step = 1,
+): Promise<void> {
+  if (step > count) return;
+  await run(step);
+  await inSequence(count, run, step + 1);
+}
+
 /** Real touch input through the DevTools protocol (Chromium only). */
 async function finger(page: Page) {
   const cdp = await page.context().newCDPSession(page);
-  const send = (type: string, points: [number, number][]) =>
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    points: [number, number][],
+  ) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
@@ -22,7 +36,7 @@ async function finger(page: Page) {
     async swipe(from: [number, number], to: [number, number], hold = 0) {
       await send("touchStart", [from]);
       if (hold) await page.waitForTimeout(hold);
-      for (let step = 1; step <= 10; step += 1) {
+      await inSequence(10, async (step) => {
         const share = step / 10;
         await send("touchMove", [
           [
@@ -31,7 +45,7 @@ async function finger(page: Page) {
           ],
         ]);
         await page.waitForTimeout(16);
-      }
+      });
       await send("touchEnd", []);
     },
     async pinch(center: [number, number], from: number, to: number) {
@@ -40,14 +54,14 @@ async function finger(page: Page) {
         [x, y - from / 2],
         [x, y + from / 2],
       ]);
-      for (let step = 1; step <= 8; step += 1) {
+      await inSequence(8, async (step) => {
         const gap = from + ((to - from) * step) / 8;
         await send("touchMove", [
           [x, y - gap / 2],
           [x, y + gap / 2],
         ]);
         await page.waitForTimeout(16);
-      }
+      });
       await send("touchEnd", []);
     },
   };
