@@ -87,6 +87,20 @@ export function prepareNativeShell(split: boolean) {
   if (start) window.history.replaceState(null, "", start);
 }
 
+/**
+ * Tells the Android shell whether the page is dark, so that the status and
+ * navigation bar icons stay readable over it. Nothing in a browser.
+ */
+export function syncSystemBars(dark: boolean) {
+  const bridge = window.EsunoNative;
+  if (!isEsunoApp() || typeof bridge?.setSystemBars !== "function") return;
+  try {
+    bridge.setSystemBars({ dark });
+  } catch {
+    // The bars keep the system colours.
+  }
+}
+
 /** Asks the native shell for a short vibration; nothing in a browser. */
 export function haptic(kind: HapticKind = "light") {
   try {

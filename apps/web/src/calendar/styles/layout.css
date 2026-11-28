@@ -99,8 +99,10 @@
   :is(.shell-rail, .shell-mobile-products, .skip-link, .notification-prompt) {
   display: none;
 }
-:root[data-esuno-app] .shell:has(.cal-page) {
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+@media (width > 900px) {
+  :root[data-esuno-app] .shell:has(.cal-page) {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
 }
 #calendar-search::-webkit-search-cancel-button {
   appearance: none;

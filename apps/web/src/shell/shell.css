@@ -508,8 +508,12 @@
 :root[data-esuno-app] .shell-mobile-products {
   display: none;
 }
-:root[data-esuno-app] .shell {
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+/* Without the rail, wide screens keep the sidebar beside the page; phones
+   keep the single column of the narrow layout. */
+@media (width > 900px) {
+  :root[data-esuno-app] .shell {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
 }
 /* The on-screen keyboard is up: the button would float above it. */
 :root[data-keyboard] .shell-fab {

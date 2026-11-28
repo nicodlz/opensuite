@@ -1,5 +1,6 @@
 import type { ThemeChoice } from "@opensuite/design-tokens";
 import { useSyncExternalStore } from "react";
+import { syncSystemBars } from "./esuno-app.ts";
 
 const storageKey = "opensuite-theme";
 const listeners = new Set<() => void>();
@@ -14,11 +15,21 @@ function read(): ThemeChoice {
     return "light";
   }
 }
+const systemDark =
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
 function apply(choice: ThemeChoice) {
   document.documentElement.dataset["theme"] = choice;
+  syncSystemBars(
+    choice === "dark" || (choice === "system" && systemDark?.matches === true),
+  );
 }
 let current = read();
 apply(current);
+systemDark?.addEventListener("change", () => {
+  if (current === "system") apply(current);
+});
 
 export function setTheme(value: string) {
   if (value !== "system" && value !== "light" && value !== "dark") return;
