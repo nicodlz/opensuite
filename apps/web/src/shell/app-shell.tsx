@@ -4,7 +4,7 @@ import * as React from "react";
 import type { PushProduct } from "@opensuite/contracts";
 import { themeChoices } from "@opensuite/design-tokens";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccountMenu } from "../auth/components.tsx";
 import { Button } from "../ui/button.tsx";
 import { useDocumentTitle } from "../ui/document-title.ts";
@@ -20,6 +20,8 @@ import {
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { activeLayout, hubHref } from "../origins.ts";
 import { useNavigationDrawer } from "./drawer.ts";
+import { useEdgeDrawer } from "./edge-drawer.ts";
+import { isEsunoApp } from "./native.ts";
 import {
   AppLink,
   MobileProducts,
@@ -230,6 +232,8 @@ function ShellTopbar({
 /** Push suggestions for the signed-in products that send notifications. */
 function ShellPrompts({ product }: { product: Product }) {
   const pushProduct = pushProductOf(product);
+  // The native apps handle notifications themselves.
+  if (isEsunoApp()) return null;
   return (
     <>
       {pushProduct && (
@@ -257,6 +261,7 @@ export function AppShell({
   signedIn = true,
   mainId = "main-content",
   mainClassName = "",
+  fab = true,
   children,
 }: {
   product: Product;
@@ -270,12 +275,20 @@ export function AppShell({
   signedIn?: boolean;
   mainId?: string;
   mainClassName?: string;
+  /** Show the floating primary button on narrow screens. */
+  fab?: boolean;
   children: ReactNode;
 }) {
   const { drawerRef, openerRef, ...drawer } = useNavigationDrawer();
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEdgeDrawer(shellRef, drawerRef, drawer.open, drawer.setOpen);
   useFrame(product, title);
   return (
-    <div className={`shell ${drawer.open ? "nav-open" : ""}`}>
+    <div
+      ref={shellRef}
+      className={`shell ${drawer.open ? "nav-open" : ""}`}
+      data-product={product}
+    >
       <a href={`#${mainId}`} className="skip-link" inert={drawer.open}>
         Skip to content
       </a>
@@ -306,7 +319,7 @@ export function AppShell({
           drawer={drawer}
           openerRef={openerRef}
         />
-        {primaryAction && (
+        {primaryAction && fab && (
           <button
             type="button"
             className="shell-fab"
