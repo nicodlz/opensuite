@@ -118,9 +118,9 @@ export function SearchFilters({
   const set = (change: MailSearch) => onChange({ ...filters, ...change });
   return (
     <fieldset id={id} className="search-filters">
-      <legend className="visually-hidden">Search filters</legend>
+      <legend className="visually-hidden">Filtres de recherche</legend>
       <label>
-        From
+        De
         <input
           ref={first}
           value={filters.from ?? ""}
@@ -128,40 +128,40 @@ export function SearchFilters({
         />
       </label>
       <label>
-        To
+        À
         <input
           value={filters.to ?? ""}
           onChange={(event) => set({ to: event.target.value || undefined })}
         />
       </label>
       <DateFilter
-        label="After"
+        label="Après le"
         value={filters.after}
         time="T00:00:00.000Z"
         onChange={(after) => set({ after })}
       />
       <DateFilter
-        label="Before"
+        label="Avant le"
         value={filters.before}
         time="T23:59:59.999Z"
         onChange={(before) => set({ before })}
       />
       <CheckFilter
-        label="Unread only"
+        label="Non lus uniquement"
         checked={filters.unread}
         onChange={(unread) => set({ unread })}
       />
       <CheckFilter
-        label="Has attachment"
+        label="Avec pièce jointe"
         checked={filters.hasAttachment}
         onChange={(hasAttachment) => set({ hasAttachment })}
       />
       <div className="search-filter-actions">
         <Button variant="ghost" size="small" onClick={() => onChange({})}>
-          Clear filters
+          Effacer les filtres
         </Button>
         <Button size="small" onClick={onClose}>
-          Done
+          Terminé
         </Button>
       </div>
     </fieldset>

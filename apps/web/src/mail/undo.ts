@@ -6,6 +6,8 @@ type UndoOffer = {
   undo: () => void;
   /** Runs when the offer ends without Undo: expired, dismissed or replaced. */
   onExpire?: () => void;
+  /** Milliseconds the offer stays; the notification default otherwise. */
+  duration?: number;
 };
 
 /**
@@ -16,7 +18,7 @@ export function useUndoOffer() {
   const { notify } = useToast();
   const latest = useRef<(() => void) | null>(null);
   const offer = useCallback(
-    ({ message, undo, onExpire }: UndoOffer) => {
+    ({ message, undo, onExpire, duration }: UndoOffer) => {
       let undone = false;
       const run = () => {
         if (undone) return;
@@ -31,7 +33,8 @@ export function useUndoOffer() {
       };
       const dismiss = notify({
         message,
-        action: { label: "Undo", onAction: run },
+        action: { label: "Annuler", onAction: run },
+        ...(duration === undefined ? {} : { duration }),
         onClose: () => {
           if (latest.current === byKey) latest.current = null;
           if (!undone) onExpire?.();

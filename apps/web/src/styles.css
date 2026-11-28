@@ -4,6 +4,9 @@
 @import "@opensuite/design-tokens/theme.css";
 @import "./shell/shell.css";
 @import "./mail/mail.css";
+@import "./mail/mail-reader.css";
+@import "./mail/mail-composer.css";
+@import "./mail/mail-invitations.css";
 @theme inline {
   --color-canvas: var(--background);
   --color-panel: var(--surface);
@@ -23,6 +26,20 @@ body {
   font-family: var(--font-body);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+  /* The application draws its own pull-to-refresh and edge gestures. */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* No double-tap zoom delay on controls; pinch zoom stays available. */
+a,
+button,
+input,
+label,
+select,
+summary,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
 }
 button,
 input {
@@ -52,8 +69,8 @@ h3 {
   letter-spacing: -0.045em;
 }
 ::selection {
-  background: var(--green);
-  color: var(--night);
+  background: var(--inverse);
+  color: var(--on-inverse);
 }
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -61,7 +78,7 @@ h3 {
 }
 .sidebar :focus-visible,
 .topbar :focus-visible {
-  outline-color: var(--green);
+  outline-color: var(--focus);
 }
 .skip-link {
   position: fixed;
@@ -69,8 +86,8 @@ h3 {
   top: 8px;
   left: 8px;
   transform: translateY(-150%);
-  background: var(--green);
-  color: var(--night);
+  background: var(--inverse);
+  color: var(--on-inverse);
   padding: 10px 14px;
   font-weight: 700;
 }
@@ -144,27 +161,31 @@ h3 {
   min-height: 34px;
   padding: 6px 10px;
 }
+/* The primary action is an inverted block, never a colour. */
 .button-primary {
-  background: var(--green);
-  color: var(--night);
+  background: var(--inverse);
+  color: var(--on-inverse);
 }
 .button-primary:hover:not(:disabled) {
-  background: var(--green-hover);
-  transform: translateY(-2px);
+  box-shadow: var(--shadow-pop);
 }
 .button-secondary {
-  background: var(--night);
-  color: var(--ivory);
+  background: transparent;
+  color: var(--foreground);
+  border-color: var(--line-strong);
 }
 .button-secondary:hover:not(:disabled) {
-  background: var(--violet);
+  background: var(--hover);
 }
 .button-ghost {
   background: transparent;
   color: inherit;
 }
 .button-ghost:hover {
-  background: rgba(128, 117, 141, 0.16);
+  background: var(--hover);
+}
+.button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .button:disabled {
   opacity: 0.6;
@@ -529,7 +550,7 @@ h1 {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(10, 7, 16, 0.7);
+  background: var(--scrim);
 }
 .dialog-content {
   position: fixed;
@@ -543,8 +564,8 @@ h1 {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   padding: 24px;
-  background: var(--surface);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+  background: var(--sheet);
+  box-shadow: var(--shadow-pop);
 }
 .dialog-heading {
   display: flex;
@@ -597,10 +618,10 @@ h1 {
   min-width: 210px;
   padding: 7px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: var(--sheet);
   color: var(--foreground);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-pop);
 }
 .menu-label {
   padding: 8px 10px;
@@ -616,17 +637,22 @@ h1 {
 .menu-item {
   display: flex;
   align-items: center;
-  min-height: 34px;
-  border-radius: 4px;
-  padding: 6px 8px;
+  min-height: 36px;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 6px 10px;
   cursor: pointer;
   outline: none;
 }
 .menu-item[data-highlighted] {
-  outline: 3px solid var(--focus);
-  outline-offset: -3px;
-  background: var(--accent-soft);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  background: var(--hover);
   color: var(--foreground);
+}
+.menu-item[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
 }
 .menu-indicator {
   width: 22px;
@@ -647,14 +673,21 @@ h1 {
   align-items: center;
   gap: 8px;
 }
+/* A snackbar: inverted, rising from the bottom. */
 .toast[data-state="open"] {
   pointer-events: auto;
-  padding: 8px 8px 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--foreground);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+  padding: 6px 6px 6px 16px;
+  border-radius: 12px;
+  background: var(--inverse);
+  color: var(--on-inverse);
+  box-shadow: var(--shadow-pop);
+  animation: toast-in var(--duration-3) var(--ease-out);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
 }
 .toast-message {
   flex: 1;
@@ -665,15 +698,23 @@ h1 {
   padding: 6px 0;
 }
 .toast-action.button {
-  color: var(--accent);
+  color: inherit;
   font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.toast .button-ghost:hover {
+  background: rgba(127, 127, 127, 0.25);
+}
+.toast :focus-visible {
+  outline-color: var(--on-inverse);
 }
 .toast-close.button {
   padding: 6px;
 }
 @media (max-width: 900px) {
   .toast-viewport {
-    bottom: calc(90px + env(safe-area-inset-bottom));
+    bottom: calc(90px + var(--safe-bottom));
   }
 }
 /* Dialogs stay within what an on-screen keyboard leaves visible. */

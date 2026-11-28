@@ -8,7 +8,7 @@ import { Icon } from "../ui/icons.tsx";
 import { accountId, mailClient } from "./client.ts";
 import { InvitationCard } from "./invitation-card.tsx";
 import { mayHaveInvitation } from "./invitation-model.ts";
-import { formatDate, formatFullDate, initials } from "./model.ts";
+import { avatarTone, formatDate, formatFullDate, initials } from "./model.ts";
 import { ReadingToolbar } from "./reading-toolbar.tsx";
 import { sanitizeEmail } from "./sanitize.ts";
 
@@ -41,14 +41,20 @@ function escapeHtml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
-const recipientNames = (message: Message) =>
+const recipientNames = (message: Message, ownEmail: string) =>
   [...message.to, ...message.cc]
-    .map((address) => address.name ?? address.email)
+    .map((address) =>
+      address.email.toLowerCase() === ownEmail.toLowerCase()
+        ? "moi"
+        : (address.name ?? address.email),
+    )
     .join(", ");
 function formatSize(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024)
+    return `${String(Math.max(1, Math.ceil(bytes / 1024)))} Ko`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
 }
+type ReplyMode = "reply" | "all" | "forward";
 
 /** Loads inline CID images once per message, as same-origin blob URLs. */
 function useInlineImages(message: Message) {
@@ -152,11 +158,15 @@ function MessageView({
   expanded,
   onToggle,
   aliases,
+  onReply,
+  ownEmail,
 }: {
+  ownEmail: string;
   message: Message;
   aliases: Alias[];
   expanded: boolean;
   onToggle: () => void;
+  onReply: (message: Message, mode: ReplyMode) => void;
 }) {
   const [images, setImages] = useState(false);
   const [attachmentError, setAttachmentError] = useState(false);
@@ -183,7 +193,11 @@ function MessageView({
         onClick={onToggle}
         aria-expanded="false"
       >
-        <span className="message-avatar" aria-hidden="true">
+        <span
+          className="message-avatar"
+          data-tone={avatarTone(message.from.email)}
+          aria-hidden="true"
+        >
           {initials(sender)}
         </span>
         <strong>{sender}</strong>
@@ -193,11 +207,15 @@ function MessageView({
         <time dateTime={message.sentAt}>{formatDate(message.sentAt)}</time>
       </button>
     );
-  const recipients = recipientNames(message);
+  const recipients = recipientNames(message, ownEmail);
   return (
     <article className="message" data-message-id={message.id}>
       <div className="message-header">
-        <span className="message-avatar" aria-hidden="true">
+        <span
+          className="message-avatar"
+          data-tone={avatarTone(message.from.email)}
+          aria-hidden="true"
+        >
           {initials(sender)}
         </span>
         <div className="message-meta">
@@ -207,48 +225,71 @@ function MessageView({
               &lt;{message.from.email}&gt;
             </span>
           </p>
-          <p className="message-recipients">To {recipients || "—"}</p>
+          <p className="message-recipients">À {recipients || "—"}</p>
           {aliases.map((alias) => (
             <p
               className="message-alias"
               key={alias.id}
-              title="Matched from message headers; the actual envelope recipient may be different."
+              title="Déduit des en-têtes du message ; le destinataire réel de l’enveloppe peut être différent."
             >
-              Matched recipient alias: {alias.address} (
-              {alias.enabled ? aliasState(alias) : "Disabled"})
+              Alias destinataire reconnu : {alias.address} (
+              {alias.enabled ? aliasState(alias) : "Désactivé"})
             </p>
           ))}
           {aliases.length > 0 && (
             <p className="message-recipients">
-              Matched from message headers; the actual recipient may differ.
+              Déduit des en-têtes du message ; le destinataire réel peut être
+              différent.
             </p>
           )}
         </div>
-        <time dateTime={message.sentAt} title={formatFullDate(message.sentAt)}>
-          {formatFullDate(message.sentAt)}
-        </time>
+        <div className="message-side">
+          <time
+            dateTime={message.sentAt}
+            title={formatFullDate(message.sentAt)}
+          >
+            {formatDate(message.sentAt)}
+          </time>
+          <button
+            type="button"
+            className="tool-button"
+            aria-label={`Répondre à ${sender}`}
+            title="Répondre (R)"
+            onClick={() => onReply(message, "reply")}
+          >
+            <Icon name="reply" size={18} />
+          </button>
+          <button
+            type="button"
+            className="tool-button message-forward"
+            aria-label={`Transférer le message de ${sender}`}
+            title="Transférer (F)"
+            onClick={() => onReply(message, "forward")}
+          >
+            <Icon name="forward" size={18} />
+          </button>
+        </div>
       </div>
       {mayHaveInvitation(message) && <InvitationCard message={message} />}
       {sanitized.blockedImages && (
         <div className="image-notice">
           <Icon name="settings" size={16} />
-          <span>Remote images are blocked for your privacy.</span>
+          <span>
+            Les images distantes sont bloquées pour protéger votre vie privée.
+          </span>
           <button type="button" onClick={() => setImages(true)}>
-            Load images
+            Afficher les images
           </button>
         </div>
       )}
-      <MessageFrame
-        title={`Message from ${sender}`}
-        srcDoc={sanitized.srcDoc}
-      />
+      <MessageFrame title={`Message de ${sender}`} srcDoc={sanitized.srcDoc} />
       {attachmentError && (
         <p role="alert" className="message-error">
-          Could not download the attachment. Please try again.
+          Impossible de télécharger la pièce jointe. Réessayez.
         </p>
       )}
       {message.attachments.length > 0 && (
-        <ul className="attachment-list" aria-label="Attachments">
+        <ul className="attachment-list" aria-label="Pièces jointes">
           {message.attachments.map((attachment) => (
             <li key={attachment.id}>
               <button
@@ -263,6 +304,7 @@ function MessageView({
                   <Icon name="download" size={16} />
                 </span>
                 <span className="attachment-name">{attachment.name}</span>
+                <span className="visually-hidden">, télécharger</span>
                 <small>{formatSize(attachment.size)}</small>
               </button>
             </li>
@@ -281,7 +323,7 @@ export function ReadingPane({
   return (
     <>
       <ReadingToolbar {...toolbar} />
-      {children}
+      <div className="reading-body">{children}</div>
     </>
   );
 }

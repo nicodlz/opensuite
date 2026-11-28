@@ -130,7 +130,9 @@ const banner = (page: Page) =>
 async function openMail(page: Page) {
   try {
     await page.goto("/mail");
-    await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Boîte de réception" }),
+    ).toBeVisible();
   } catch (error) {
     // Docker network changes can briefly put Chromium on its own error page.
     const interrupted = await page
@@ -143,7 +145,9 @@ async function openMail(page: Page) {
     )
       throw error;
     await page.goto("/mail");
-    await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Boîte de réception" }),
+    ).toBeVisible();
   }
 }
 async function nextSession(page: Page) {

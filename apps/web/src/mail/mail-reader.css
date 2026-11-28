@@ -1,0 +1,525 @@
+/* The reading pane: toolbar, conversation, messages and replies. */
+.reading-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 56px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.reading-toolbar .toolbar-group + .toolbar-group {
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}
+.reading-toolbar .reading-wide.toolbar-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.toolbar-pager {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.reading-toolbar .toolbar-pager {
+  border: 0;
+}
+.toolbar-pager span {
+  margin-right: 4px;
+}
+.reading-back,
+.reading-more {
+  display: none;
+}
+.reading-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  touch-action: pan-y;
+}
+.reading-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 32px 32px;
+}
+.reading-subject {
+  margin: 0 0 20px 52px;
+}
+.reading-subject h2 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.reading-subject h2:focus-visible {
+  outline-offset: 4px;
+}
+.reading-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.folder-pill.label {
+  border-color: var(--inverse);
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.reading-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Messages. */
+.message-stack {
+  display: grid;
+}
+.message {
+  min-width: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.message:first-child {
+  border-top: 0;
+}
+.message.collapsed {
+  display: grid;
+  grid-template-columns: 40px minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 8px 12px 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.message.collapsed:hover {
+  background: var(--hover);
+}
+.message-snippet {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message.collapsed time {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.message-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+}
+.message-fold span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.message-fold:hover {
+  color: var(--foreground);
+}
+.message-avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+.message-header {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+.message-meta {
+  min-width: 0;
+}
+.message-meta p {
+  overflow-wrap: anywhere;
+}
+.message-address,
+.message-recipients {
+  color: var(--muted);
+  font-size: 13px;
+}
+.message-alias {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.message-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.message-side time {
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.message > :not(.message-header) {
+  margin-left: 52px;
+}
+.image-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.image-notice span {
+  flex: 1;
+  min-width: 180px;
+}
+.image-notice button {
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.message-frame {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+}
+.message-error {
+  margin-top: 8px;
+  color: var(--danger);
+}
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+.attachment-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  min-height: 48px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+}
+.attachment-list button:hover {
+  background: var(--hover);
+}
+.attachment-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.attachment-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-list small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 0 52px;
+}
+.reply-actions .button {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+}
+
+/* States of the pane. */
+.reading-loading {
+  display: grid;
+  gap: 14px;
+  padding: 32px;
+}
+.reading-loading span {
+  height: 14px;
+}
+.reading-loading span:first-child {
+  width: 55%;
+  height: 24px;
+}
+.reading-loading span:nth-child(2) {
+  width: 80%;
+}
+.reading-loading span:nth-child(3) {
+  width: 65%;
+}
+.reading-empty {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px;
+  color: var(--muted);
+  text-align: center;
+}
+.reading-empty h2 {
+  color: var(--foreground);
+  font-size: 20px;
+}
+.reading-illustration {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.reading-illustration .product-mark {
+  width: 44px;
+  height: 44px;
+}
+.reading-hint {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.reading-hint kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: inherit;
+}
+
+/* Bottom sheets. */
+.sheet-overlay {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade-in var(--duration-2) ease;
+}
+.sheet {
+  position: fixed;
+  z-index: 71;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: min(85dvh, 640px);
+  margin: 0 auto;
+  max-width: 560px;
+  padding-bottom: var(--safe-bottom);
+  border-radius: 28px 28px 0 0;
+  background: var(--sheet);
+  color: var(--foreground);
+  box-shadow: var(--shadow-pop);
+  animation: sheet-in var(--duration-3) var(--ease-out);
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet-grab {
+  flex: none;
+  padding: 10px 24px 12px;
+  cursor: grab;
+  touch-action: none;
+}
+.sheet-handle {
+  display: block;
+  width: 32px;
+  height: 4px;
+  margin: 0 auto 14px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.sheet-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 12px;
+}
+.sheet-section {
+  padding: 14px 16px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+.sheet-item:hover,
+.sheet-item:active {
+  background: var(--hover);
+}
+.sheet-item:disabled {
+  opacity: 0.4;
+}
+.sheet-item[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  font-weight: 700;
+}
+@keyframes sheet-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The reader covers the list: Back appears. */
+@media (max-width: 1100px) {
+  .reading-back {
+    display: inline-grid;
+  }
+}
+.pane-off .reading-back {
+  display: inline-grid;
+}
+@media (max-width: 700px) {
+  .reading-toolbar {
+    min-height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) calc(4px + var(--safe-right)) 0
+      calc(4px + var(--safe-left));
+    border-bottom: 0;
+  }
+  .reading-toolbar .toolbar-group + .toolbar-group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .reading-toolbar .reading-wide,
+  .reading-toolbar .toolbar-pager {
+    display: none;
+  }
+  .reading-toolbar .toolbar-group:first-of-type {
+    margin-left: auto;
+  }
+  .reading-more {
+    display: inline-grid;
+  }
+  .reading-scroll {
+    padding: 8px 16px 0;
+  }
+  .reading-subject {
+    margin: 4px 0 16px;
+  }
+  .reading-subject h2 {
+    font-size: 22px;
+  }
+  .message > :not(.message-header) {
+    margin-left: 0;
+  }
+  .message-header {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+  .message-forward,
+  .message-address {
+    display: none;
+  }
+  .message.collapsed {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+  .message.collapsed .message-snippet {
+    display: none;
+  }
+  /* Reply stays at hand at the bottom of a long conversation. */
+  .reply-actions {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: nowrap;
+    margin: 16px -16px 0;
+    padding: 10px 16px calc(10px + var(--safe-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .reply-actions .button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+}
+@media (pointer: coarse) {
+  .attachment-list button,
+  .image-notice button,
+  .reply-actions .button,
+  .message-fold {
+    min-height: 48px;
+  }
+  .sheet-item {
+    min-height: 56px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet-overlay {
+    animation-duration: 100ms;
+  }
+}

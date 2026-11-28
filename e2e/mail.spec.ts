@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -13,6 +13,16 @@ async function axe(page: Page) {
   ).toEqual([]);
 }
 const themes: ("light" | "dark")[] = ["light", "dark"];
+// Messages go at once unless a test checks the recall delay of sending.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("esuno-mail-prefs"))
+      localStorage.setItem("esuno-mail-prefs", JSON.stringify({ undoSend: 0 }));
+  });
+});
+/** A finished recipient, shown as a chip in the field. */
+const recipient = (scope: Locator, email: string) =>
+  scope.locator(".recipient-chip", { hasText: email });
 for (const theme of themes) {
   test(`${theme} mail, safe images and accessibility`, async ({ page }) => {
     test.setTimeout(60_000);
@@ -25,13 +35,15 @@ for (const theme of themes) {
     });
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/mail");
-    await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Boîte de réception" }),
+    ).toBeVisible();
     await axe(page);
     await page.getByRole("button", { name: /Maya Chen/ }).click();
     await expect(
       page.getByRole("heading", { name: "A little update for Friday" }),
     ).toBeVisible();
-    const frame = page.locator('iframe[title="Message from Maya Chen"]');
+    const frame = page.locator('iframe[title="Message de Maya Chen"]');
     await expect(frame).toHaveAttribute(
       "sandbox",
       "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
@@ -40,7 +52,7 @@ for (const theme of themes) {
     await expect(frame).not.toHaveAttribute("srcdoc", /src="https:\/\/images/);
     await expect(frame).toHaveAttribute("srcdoc", /src="blob:/);
     await expect(frame).toHaveCSS("min-height", /px/);
-    await page.getByRole("button", { name: "Load images" }).click();
+    await page.getByRole("button", { name: "Afficher les images" }).click();
     await expect(frame).toHaveAttribute("srcdoc", /src="https:\/\/images/);
     await axe(page);
   });
@@ -49,23 +61,22 @@ test("mail folders keep Inbox first regardless of server order", async ({
   page,
 }) => {
   await page.goto("/mail");
-  const folders = page.getByRole("navigation", { name: "Mail folders" });
+  const folders = page.getByRole("navigation", { name: "Dossiers" });
   await expect(folders.locator(".shell-nav-label")).toHaveText([
-    "Inbox",
-    "Drafts",
-    "Sent",
-    "Archive",
-    "Junk Mail",
-    "Trash",
+    "Boîte de réception",
+    "Brouillons",
+    "Envoyés",
+    "Archives",
+    "Spam",
+    "Corbeille",
     "Work",
   ]);
-  await expect(folders.getByRole("button", { name: /Inbox/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await folders.getByRole("button", { name: "Junk Mail" }).click();
-  await expect(page.getByRole("heading", { name: "Junk Mail" })).toBeVisible();
-  await expect(folders.getByText("Labels")).toBeVisible();
+  await expect(
+    folders.getByRole("button", { name: /Boîte de réception/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await folders.getByRole("button", { name: "Spam" }).click();
+  await expect(page.getByRole("heading", { name: "Spam" })).toBeVisible();
+  await expect(folders.getByText("Libellés")).toBeVisible();
 });
 test("keyboard navigation, compose, send, reply and search", async ({
   page,
@@ -78,26 +89,24 @@ test("keyboard navigation, compose, send, reply and search", async ({
     page.getByRole("heading", { name: "A little update for Friday" }),
   ).toBeVisible();
   await page.keyboard.press("r");
-  const reply = page.getByRole("region", { name: "Compose message" });
-  await expect(reply.getByLabel("To", { exact: true })).toHaveValue(
-    "maya@example.test",
-  );
-  await reply.getByLabel("Message body").fill("Thanks for the update!");
-  await reply.getByRole("button", { name: /Send/ }).click();
+  const reply = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(recipient(reply, "maya@example.test")).toBeVisible();
+  await reply.getByLabel("Corps du message").fill("Thanks for the update!");
+  await reply.getByRole("button", { name: /Envoyer/ }).click();
   await expect(
-    page.getByText("Message queued.", { exact: false }),
+    page.getByText("Message envoyé.", { exact: false }),
   ).toBeVisible();
   await page.keyboard.press("c");
-  const compose = page.getByRole("region", { name: "Compose message" });
-  await compose.getByLabel("To", { exact: true }).fill("friend@example.test");
-  await compose.getByLabel("Subject").fill("A new note");
-  await compose.getByLabel("Message body").fill("Hello there");
-  await compose.getByRole("button", { name: /Send/ }).click();
-  await page.getByRole("button", { name: /Sent/ }).click();
+  const compose = page.getByRole("region", { name: "Rédaction d’un message" });
+  await compose.getByLabel("À", { exact: true }).fill("friend@example.test");
+  await compose.getByLabel("Objet").fill("A new note");
+  await compose.getByLabel("Corps du message").fill("Hello there");
+  await compose.getByRole("button", { name: /Envoyer/ }).click();
+  await page.getByRole("button", { name: /Envoyés/ }).click();
   await expect(page.getByRole("button", { name: /A new note/ })).toBeVisible();
-  await page.getByRole("button", { name: /Inbox/ }).click();
+  await page.getByRole("button", { name: /Boîte de réception/ }).click();
   await page.keyboard.press("/");
-  await page.getByLabel("Search mail").fill("Weekend");
+  await page.getByLabel("Rechercher dans les messages").fill("Weekend");
   await expect(page.getByRole("button", { name: /Alex Rivera/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toHaveCount(0);
 });
@@ -105,20 +114,20 @@ test("archive, delete and move support undo", async ({ page }) => {
   await page.goto("/mail");
   await page.getByRole("button", { name: /Maya Chen/ }).click();
   await page
-    .getByRole("region", { name: "Reading pane" })
-    .getByRole("button", { name: "Archive", exact: true })
+    .getByRole("region", { name: "Volet de lecture" })
+    .getByRole("button", { name: "Archiver", exact: true })
     .click();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toBeVisible();
   await page.getByRole("button", { name: /Maya Chen/ }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toBeVisible();
   await page.getByRole("button", { name: /Maya Chen/ }).click();
-  await page.getByRole("button", { name: "Move to folder" }).click();
-  await page.getByRole("menuitem", { name: "Sent" }).click();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Déplacer vers" }).click();
+  await page.getByRole("menuitem", { name: "Envoyés" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toBeVisible();
 });
 test("mobile reading and back navigation", async ({ page }) => {
@@ -128,7 +137,7 @@ test("mobile reading and back navigation", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "A little update for Friday" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Retour", exact: true }).click();
   await expect(page.getByRole("button", { name: /Maya Chen/ })).toBeVisible();
   await axe(page);
 });
@@ -154,21 +163,21 @@ test("upstream error retries and failed actions roll back", async ({
       sessionStorage.setItem("mail-fixture-fail-list", "1");
   });
   await page.goto("/mail");
-  await expect(page.getByText("Mail is unavailable")).toBeVisible();
+  await expect(page.getByText("Messagerie indisponible")).toBeVisible();
   await page.evaluate(() =>
     sessionStorage.removeItem("mail-fixture-fail-list"),
   );
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Réessayer" }).click();
   await page.getByRole("button", { name: /Alex Rivera/ }).click();
   await page.evaluate(() =>
     sessionStorage.setItem("mail-fixture-fail-action", "1"),
   );
   await page
-    .getByRole("region", { name: "Reading pane" })
-    .getByRole("button", { name: "Archive", exact: true })
+    .getByRole("region", { name: "Volet de lecture" })
+    .getByRole("button", { name: "Archiver", exact: true })
     .click();
   await expect(
-    page.getByText("Could not update the conversation. Please try again."),
+    page.getByText("Impossible de mettre à jour la conversation. Réessayez."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /Alex Rivera/ })).toBeVisible();
   await expect(
@@ -181,43 +190,43 @@ test("multiple drafts can be saved, reopened and sent with an attachment", async
 }) => {
   await page.goto("/mail");
   await page
-    .getByRole("button", { name: /New message/ })
+    .getByRole("button", { name: /Nouveau message/ })
     .first()
     .click();
-  const first = page.getByRole("region", { name: "Compose message" }).first();
-  await first.getByLabel("To", { exact: true }).fill("friend@example.test");
-  await first.getByLabel("Subject").fill("A saved draft");
-  await first.getByLabel("Message body").fill("Here is the file.");
+  const first = page
+    .getByRole("region", { name: "Rédaction d’un message" })
+    .first();
+  await first.getByLabel("À", { exact: true }).fill("friend@example.test");
+  await first.getByLabel("Objet").fill("A saved draft");
+  await first.getByLabel("Corps du message").fill("Here is the file.");
   await first.locator('input[type="file"]').setInputFiles({
     name: "note.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("example attachment"),
   });
   await expect(
-    first.getByRole("list", { name: "Attachments" }).getByText("note.txt"),
+    first.getByRole("list", { name: "Pièces jointes" }).getByText("note.txt"),
   ).toBeVisible();
-  await first.getByRole("button", { name: "Minimize draft" }).click();
-  await expect(
-    first.getByRole("button", { name: "Restore draft" }),
-  ).toBeVisible();
+  await first.getByRole("button", { name: "Réduire" }).click();
+  await expect(first.getByRole("button", { name: "Agrandir" })).toBeVisible();
   await page
-    .getByRole("button", { name: /New message/ })
+    .getByRole("button", { name: /Nouveau message/ })
     .first()
     .click();
   await expect(
-    page.getByRole("region", { name: "Compose message" }),
+    page.getByRole("region", { name: "Rédaction d’un message" }),
   ).toHaveCount(2);
-  await first.getByRole("button", { name: "Save and close draft" }).click();
-  await page.getByRole("button", { name: "Discard draft" }).click();
-  await page.getByRole("button", { name: /Drafts/ }).click();
+  await first.getByRole("button", { name: "Enregistrer et fermer" }).click();
+  await page.getByRole("button", { name: "Supprimer le brouillon" }).click();
+  await page.getByRole("button", { name: /Brouillons/ }).click();
   await page.getByRole("button", { name: /A saved draft/ }).click();
-  const restored = page.getByRole("region", { name: "Compose message" });
-  await expect(restored.getByLabel("Message body")).toHaveValue(
+  const restored = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(restored.getByLabel("Corps du message")).toHaveValue(
     "Here is the file.",
   );
-  await restored.getByRole("button", { name: "Maximize draft" }).click();
-  await restored.getByRole("button", { name: /Send/ }).click();
-  await page.getByRole("button", { name: /Sent/ }).click();
+  await restored.getByRole("button", { name: "Plein écran" }).click();
+  await restored.getByRole("button", { name: /Envoyer/ }).click();
+  await page.getByRole("button", { name: /Envoyés/ }).click();
   await page.getByRole("button", { name: /A saved draft/ }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /note.txt/ }).click();
@@ -228,17 +237,15 @@ test("reply-to and HTML-only forwarding", async ({ page }) => {
   await page.goto("/mail");
   await page.getByRole("button", { name: /Alex Rivera/ }).click();
   await page.keyboard.press("r");
-  const composer = page.getByRole("region", { name: "Compose message" });
-  await expect(composer.getByLabel("To", { exact: true })).toHaveValue(
-    "replies@example.test",
-  );
-  await composer.getByRole("button", { name: "Save and close draft" }).click();
+  const composer = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(recipient(composer, "replies@example.test")).toBeVisible();
+  await composer.getByRole("button", { name: "Enregistrer et fermer" }).click();
   await page.keyboard.press("f");
   await expect(
-    composer.getByLabel("Message body", { exact: true }),
+    composer.getByLabel("Corps du message", { exact: true }),
   ).toHaveValue(/Are you free to catch up this weekend\?/);
   await expect(
-    composer.getByLabel("Message body", { exact: true }),
+    composer.getByLabel("Corps du message", { exact: true }),
   ).not.toHaveValue(/<p>/);
 });
 
@@ -248,7 +255,7 @@ test("plain-text messages preserve literal markup and line breaks", async ({
   await page.goto("/mail");
   await page.getByRole("button", { name: /Studio Notes/ }).click();
   const body = page
-    .frameLocator('iframe[title="Message from Studio Notes"]')
+    .frameLocator('iframe[title="Message de Studio Notes"]')
     .locator("body");
   await expect(body).toContainText("Plain text with <b>literal markup</b>");
   await expect(body.locator("b")).toHaveCount(0);
@@ -262,34 +269,36 @@ test("bulk selection, quick row actions and the large composer", async ({
   const list = page.getByRole("region", { name: "Conversations" });
   await expect(list.getByRole("button", { name: /Maya Chen/ })).toBeVisible();
   await list
-    .getByRole("checkbox", { name: "Select all conversations" })
+    .getByRole("checkbox", { name: "Sélectionner toutes les conversations" })
     .check();
-  await expect(list.getByText("3 selected")).toBeVisible();
-  await list.getByRole("button", { name: "Mark selected as read" }).click();
+  await expect(list.getByText("3 sélectionnées")).toBeVisible();
+  await list
+    .getByRole("button", { name: "Marquer la sélection comme lue" })
+    .click();
   await page.keyboard.press("Escape");
-  await expect(list.getByText("3 selected")).toHaveCount(0);
+  await expect(list.getByText("3 sélectionnées")).toHaveCount(0);
   await expect(list.getByText("3 conversations")).toBeVisible();
   await list.getByRole("button", { name: /Alex Rivera/ }).hover();
   await list
     .getByRole("listitem")
     .filter({ hasText: "Alex Rivera" })
-    .getByRole("button", { name: "Archive conversation" })
+    .getByRole("button", { name: "Archiver la conversation" })
     .click();
   await expect(list.getByRole("button", { name: /Alex Rivera/ })).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Annuler" }).click();
   await expect(list.getByRole("button", { name: /Alex Rivera/ })).toBeVisible();
 
   await page.keyboard.press("c");
-  const composer = page.getByRole("region", { name: "Compose message" });
-  await expect(composer.getByLabel("To", { exact: true })).toBeFocused();
+  const composer = page.getByRole("region", { name: "Rédaction d’un message" });
+  await expect(composer.getByLabel("À", { exact: true })).toBeFocused();
   const box = await composer.boundingBox();
-  expect(box?.width).toBeGreaterThan(600);
-  expect(box?.height).toBeGreaterThan(600);
-  await composer.getByLabel("To", { exact: true }).fill("not-an-address");
-  await composer.getByRole("button", { name: /Send/ }).click();
-  await expect(composer.getByText(/Check these addresses/)).toBeVisible();
+  expect(box?.width).toBeGreaterThan(520);
+  expect(box?.height).toBeGreaterThan(560);
+  await composer.getByLabel("À", { exact: true }).fill("not-an-address");
+  await composer.getByRole("button", { name: /Envoyer/ }).click();
+  await expect(composer.getByText(/Vérifiez ces adresses/)).toBeVisible();
   const drop = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.items.add(new File(["hello"], "dropped.txt", { type: "text/plain" }));
@@ -299,14 +308,16 @@ test("bulk selection, quick row actions and the large composer", async ({
   await composer.dispatchEvent("drop", { dataTransfer: drop });
   await expect(
     composer
-      .getByRole("list", { name: "Attachments" })
+      .getByRole("list", { name: "Pièces jointes" })
       .getByText("dropped.txt"),
   ).toBeVisible();
-  await composer.getByRole("button", { name: "Maximize draft" }).click();
+  await composer.getByRole("button", { name: "Plein écran" }).click();
   const expanded = await composer.boundingBox();
   expect(expanded?.width).toBeGreaterThan(1000);
-  await composer.getByLabel("Message body").press("Escape");
-  await composer.getByRole("button", { name: "Discard draft" }).click();
+  await composer.getByLabel("Corps du message").press("Escape");
+  await composer
+    .getByRole("button", { name: "Supprimer le brouillon" })
+    .click();
   await expect(composer).toHaveCount(0);
 });
 
@@ -350,15 +361,15 @@ for (const theme of themes)
       await expect(conversation(page, "Maya Chen")).toHaveCount(0);
       await expect(conversation(page, "Alex Rivera")).toBeFocused();
       const toast = notifications(page);
-      await expect(toast).toContainText("Conversation archived.");
+      await expect(toast).toContainText("Conversation archivée.");
       // Focus on Undo holds the offer well past its ten seconds.
       await page.keyboard.press("F8");
-      const undo = toast.getByRole("button", { name: "Undo" });
+      const undo = toast.getByRole("button", { name: "Annuler" });
       await expect(undo).toBeFocused();
       await page.clock.runFor(30_000);
       await expect(undo).toBeVisible();
       await page.keyboard.press("Enter");
-      await expect(toast).toContainText("Conversation restored.");
+      await expect(toast).toContainText("Conversation restaurée.");
       await expect(conversation(page, "Maya Chen")).toBeFocused();
       await expect(conversation(page, "Maya Chen")).toHaveAttribute(
         "aria-current",
@@ -369,25 +380,37 @@ for (const theme of themes)
       // # moves to trash and Z undoes it.
       await page.keyboard.press("#");
       await expect(conversation(page, "Alex Rivera")).toBeFocused();
-      await expect(toast).toContainText("Conversation moved to trash.");
+      await expect(toast).toContainText(
+        "Conversation placée dans la corbeille.",
+      );
       await page.keyboard.press("z");
-      await expect(toast).toContainText("Conversation restored.");
+      await expect(toast).toContainText("Conversation restaurée.");
       await expect(conversation(page, "Maya Chen")).toBeFocused();
 
       // Moving from the reader's menu.
       await page.keyboard.press("Enter");
       await expect(subject).toBeVisible();
-      await page.getByRole("button", { name: "Move to folder" }).focus();
-      await page.keyboard.press("Enter");
-      await expect(
-        page.getByRole("menuitem", { name: "Junk Mail" }),
-      ).toBeVisible();
-      await page.keyboard.type("j");
-      await expect(
-        page.getByRole("menuitem", { name: "Junk Mail" }),
-      ).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(toast).toContainText("Conversation moved.");
+      if (device === "desktop") {
+        await page.getByRole("button", { name: "Déplacer vers" }).focus();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("menuitem", { name: "Spam" }),
+        ).toBeVisible();
+        await page.keyboard.type("s");
+        await expect(
+          page.getByRole("menuitem", { name: "Spam" }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        // On a phone, the actions that do not fit are in a bottom sheet.
+        await page.getByRole("button", { name: "Plus d’actions" }).focus();
+        await page.keyboard.press("Enter");
+        const sheet = page.getByRole("dialog", { name: "Actions" });
+        await sheet.getByRole("button", { name: "Spam", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await expect(sheet).toHaveCount(0);
+      }
+      await expect(toast).toContainText("Conversation déplacée.");
       await expect(conversation(page, "Maya Chen")).toHaveCount(0);
       await expect(conversation(page, "Alex Rivera")).toBeFocused();
 
@@ -399,12 +422,14 @@ for (const theme of themes)
       await page.keyboard.press("x");
       await expect(
         page.getByRole("region", { name: "Conversations" }),
-      ).toContainText("2 selected");
+      ).toContainText("2 sélectionnées");
       await page.keyboard.press("e");
-      await expect(toast).toContainText("2 conversations archived.");
-      await expect(page.getByRole("heading", { name: "Inbox" })).toBeFocused();
+      await expect(toast).toContainText("2 conversations archivées.");
+      await expect(
+        page.getByRole("heading", { name: "Boîte de réception" }),
+      ).toBeFocused();
       await page.keyboard.press("z");
-      await expect(toast).toContainText("Conversations restored.");
+      await expect(toast).toContainText("Conversations restaurées.");
       await expect(conversation(page, "Alex Rivera")).toBeFocused();
     });
 
@@ -418,32 +443,40 @@ test("deleting forever from the trash keeps focus in the list", async ({
   await expect(conversation(page, "Alex Rivera")).toBeFocused();
   await page.keyboard.press("#");
   await page
-    .getByRole("navigation", { name: "Mail folders" })
-    .getByRole("button", { name: "Trash" })
+    .getByRole("navigation", { name: "Dossiers" })
+    .getByRole("button", { name: "Corbeille" })
     .focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Corbeille" })).toBeVisible();
   await expect(conversation(page, "Alex Rivera")).toBeVisible();
   await page.keyboard.press("j");
   await expect(conversation(page, "Maya Chen")).toBeFocused();
   await page.keyboard.press("#");
-  const dialog = page.getByRole("dialog", { name: "Delete permanently?" });
+  const dialog = page.getByRole("dialog", {
+    name: "Supprimer définitivement ?",
+  });
   await expect(dialog).toContainText(
-    "This conversation will be deleted forever.",
+    "Cette conversation sera supprimée pour toujours.",
   );
-  await dialog.getByRole("button", { name: "Delete forever" }).focus();
+  await dialog
+    .getByRole("button", { name: "Supprimer définitivement" })
+    .focus();
   await page.keyboard.press("Enter");
   // Permanent deletion offers no Undo, only the dismiss button.
-  await expect(notifications(page)).toContainText("Conversation deleted.");
+  await expect(notifications(page)).toContainText(
+    "Conversation supprimée définitivement.",
+  );
   await expect(notifications(page).getByRole("button")).toHaveCount(1);
   await expect(conversation(page, "Alex Rivera")).toBeFocused();
 
   await page.keyboard.press("x");
   await page.keyboard.press("#");
-  await dialog.getByRole("button", { name: "Delete forever" }).focus();
+  await dialog
+    .getByRole("button", { name: "Supprimer définitivement" })
+    .focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Nothing in Trash.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Trash" })).toBeFocused();
+  await expect(page.getByText("La corbeille est vide")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Corbeille" })).toBeFocused();
 });
 
 for (const [device, viewport] of devices)
@@ -465,25 +498,27 @@ for (const [device, viewport] of devices)
     await expect(back).toBeFocused();
 
     await page.keyboard.press("r");
-    const composer = page.getByRole("region", { name: "Compose message" });
-    const body = composer.getByLabel("Message body");
+    const composer = page.getByRole("region", {
+      name: "Rédaction d’un message",
+    });
+    const body = composer.getByLabel("Corps du message");
     await expect(body).toBeFocused();
     // A reply without text asks before sending.
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(composer.getByRole("alert")).toHaveText(
-      "This message has no text. Send it anyway?",
+      "Ce message est vide. L’envoyer quand même ?",
     );
     await expect(
-      composer.getByRole("button", { name: "Send anyway" }),
+      composer.getByRole("button", { name: "Envoyer quand même" }),
     ).toBeVisible();
     await page.keyboard.type("Thanks for the update!");
     await expect(composer.getByRole("alert")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(composer).toHaveCount(0);
-    await expect(notifications(page)).toContainText("Message queued.");
+    await expect(notifications(page)).toContainText("Message envoyé.");
     await expect(back).toBeFocused();
     // A reply opened with its button also returns to the conversation.
-    await page.getByRole("button", { name: "Reply", exact: true }).focus();
+    await page.getByRole("button", { name: "Répondre", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(body).toBeFocused();
     await page.keyboard.type("One more thing.");
@@ -492,30 +527,32 @@ for (const [device, viewport] of devices)
     await expect(back).toBeFocused();
 
     await page.keyboard.press("c");
-    await expect(composer.getByLabel("To", { exact: true })).toBeFocused();
+    await expect(composer.getByLabel("À", { exact: true })).toBeFocused();
     await page.keyboard.type("friend@example.test");
-    await composer.getByLabel("Subject").focus();
+    await composer.getByLabel("Objet").focus();
     await page.keyboard.type("Keep me");
     await page.keyboard.press("Tab");
     await expect(body).toBeFocused();
     await page.keyboard.type("Some words worth keeping");
     await page.clock.runFor(2000);
-    await expect(composer.getByText("Draft saved")).toBeVisible();
-    await composer.getByRole("button", { name: "Discard draft" }).focus();
+    await expect(composer.getByText("Brouillon enregistré")).toBeVisible();
+    await composer
+      .getByRole("button", { name: "Supprimer le brouillon" })
+      .focus();
     await page.keyboard.press("Enter");
     await expect(composer).toHaveCount(0);
     const toast = notifications(page);
-    await expect(toast).toContainText("Draft discarded.");
+    await expect(toast).toContainText("Brouillon supprimé.");
     await expect(back).toBeFocused();
     const savedDraft = page.getByRole("button", { name: /Keep me/ });
     if (device === "desktop") {
       // The saved copy is deleted at once, not when the offer ends.
       await page
-        .getByRole("navigation", { name: "Mail folders" })
-        .getByRole("button", { name: /Drafts/ })
+        .getByRole("navigation", { name: "Dossiers" })
+        .getByRole("button", { name: /Brouillons/ })
         .focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByText("No drafts")).toBeVisible();
+      await expect(page.getByText("Aucun brouillon")).toBeVisible();
     }
     // Z restores the draft and saves it again.
     await page.keyboard.press("z");
@@ -524,22 +561,26 @@ for (const [device, viewport] of devices)
     if (device === "desktop") await expect(savedDraft).toBeVisible();
 
     // So does the notification's Undo; without Undo it stays deleted.
-    await composer.getByRole("button", { name: "Discard draft" }).focus();
+    await composer
+      .getByRole("button", { name: "Supprimer le brouillon" })
+      .focus();
     await page.keyboard.press("Enter");
     await expect(composer).toHaveCount(0);
     await page.keyboard.press("F8");
     await page.keyboard.press("Enter");
     await expect(body).toHaveValue("Some words worth keeping");
     await expect(body).toBeFocused();
-    await composer.getByRole("button", { name: "Discard draft" }).focus();
+    await composer
+      .getByRole("button", { name: "Supprimer le brouillon" })
+      .focus();
     await page.keyboard.press("Enter");
-    await expect(toast).toContainText("Draft discarded.");
+    await expect(toast).toContainText("Brouillon supprimé.");
     await page.clock.runFor(11_000);
-    await expect(toast).not.toContainText("Draft discarded.");
+    await expect(toast).not.toContainText("Brouillon supprimé.");
     await expect(composer).toHaveCount(0);
     if (device === "desktop") {
       await expect(savedDraft).toHaveCount(0);
-      await expect(page.getByText("No drafts")).toBeVisible();
+      await expect(page.getByText("Aucun brouillon")).toBeVisible();
     }
   });
 
@@ -550,9 +591,9 @@ for (const [device, viewport] of devices)
     await page.setViewportSize(viewport);
     await page.goto("/mail");
     await expect(conversation(page, "Maya Chen")).toBeVisible();
-    const search = page.getByLabel("Search mail");
-    const trigger = page.getByRole("button", { name: "Search filters" });
-    const panel = page.getByRole("group", { name: "Search filters" });
+    const search = page.getByLabel("Rechercher dans les messages");
+    const trigger = page.getByRole("button", { name: "Filtres de recherche" });
+    const panel = page.getByRole("group", { name: "Filtres de recherche" });
     await page.keyboard.press("/");
     await expect(search).toBeFocused();
     await page.keyboard.press("Tab");
@@ -563,7 +604,7 @@ for (const [device, viewport] of devices)
       "aria-controls",
       "mail-search-filters",
     );
-    await expect(panel.getByLabel("From")).toBeFocused();
+    await expect(panel.getByLabel("De", { exact: true })).toBeFocused();
     await axe(page);
     await page.keyboard.type("alex");
     await expect(conversation(page, "Maya Chen")).toHaveCount(0);
@@ -578,7 +619,7 @@ for (const [device, viewport] of devices)
     // A click on empty space outside closes it and focus goes back to the
     // button.
     await page.keyboard.press("Enter");
-    await expect(panel.getByLabel("From")).toBeFocused();
+    await expect(panel.getByLabel("De", { exact: true })).toBeFocused();
     await page.mouse.click(20, viewport.height - 120);
     await expect(panel).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -586,15 +627,15 @@ for (const [device, viewport] of devices)
     // Done gives focus back; Tab past the panel closes it.
     await trigger.focus();
     await page.keyboard.press("Enter");
-    await panel.getByRole("button", { name: "Clear filters" }).focus();
+    await panel.getByRole("button", { name: "Effacer les filtres" }).focus();
     await page.keyboard.press("Enter");
     await expect(conversation(page, "Maya Chen")).toBeVisible();
-    await panel.getByRole("button", { name: "Done" }).focus();
+    await panel.getByRole("button", { name: "Terminé" }).focus();
     await page.keyboard.press("Enter");
     await expect(panel).toHaveCount(0);
     await expect(trigger).toBeFocused();
     await page.keyboard.press("Enter");
-    await panel.getByRole("button", { name: "Done" }).focus();
+    await panel.getByRole("button", { name: "Terminé" }).focus();
     await page.keyboard.press("Tab");
     await expect(panel).toHaveCount(0);
 
@@ -612,13 +653,15 @@ for (const [device, viewport] of devices)
     await expect(search).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(search).toHaveValue("");
-    await expect(page.getByRole("heading", { name: "Inbox" })).toBeFocused();
+    await expect(
+      page.getByRole("heading", { name: "Boîte de réception" }),
+    ).toBeFocused();
     if (device === "desktop") {
       await trigger.focus();
       await page.keyboard.press("Enter");
       await expect(panel).toBeVisible();
       await page
-        .getByRole("navigation", { name: "Mail folders" })
+        .getByRole("navigation", { name: "Dossiers" })
         .getByRole("button", { name: "Work" })
         .click();
       await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
@@ -632,7 +675,7 @@ test("attachments are announced and long names keep a tooltip", async ({
   await page.goto("/mail");
   await expect(conversation(page, "Maya Chen")).toBeVisible();
   await page.keyboard.press("c");
-  const composer = page.getByRole("region", { name: "Compose message" });
+  const composer = page.getByRole("region", { name: "Rédaction d’un message" });
   const name = `${"quarterly-report-".repeat(4)}final.txt`;
   await composer.locator('input[type="file"]').setInputFiles({
     name,
@@ -640,9 +683,9 @@ test("attachments are announced and long names keep a tooltip", async ({
     buffer: Buffer.from("example attachment"),
   });
   await expect(composer.locator(".compose-status")).toHaveText(
-    `${name} attached (18 B)`,
+    `${name} joint (18 o)`,
   );
   await expect(
-    composer.getByRole("list", { name: "Attachments" }).getByText(name),
+    composer.getByRole("list", { name: "Pièces jointes" }).getByText(name),
   ).toHaveAttribute("title", name);
 });

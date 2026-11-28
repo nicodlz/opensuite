@@ -262,7 +262,9 @@ test("the root opens Mail with a session and status reflects the real session", 
   await mockHealthy(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/mail$/);
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.goto("/status");
   await expect(
     page.getByRole("heading", { name: "All checks operational" }),

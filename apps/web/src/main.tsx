@@ -31,11 +31,18 @@ import { SubscribePage, WelcomePage } from "./billing/public.tsx";
 import { ProductPlaceholder } from "./shell/admin-pages.tsx";
 import { AdminShell, StatusScreen } from "./shell/admin-shell.tsx";
 import { PageLoading } from "./shell/app-shell.tsx";
+import { prepareNativeShell } from "./shell/native.ts";
+import {
+  liveRecipientSuggest,
+  RecipientSuggestProvider,
+} from "./mail/recipients.ts";
 import { useDocumentTitle } from "./ui/document-title.ts";
 import { ToastProvider } from "./ui/toast.tsx";
 
 // The bootstrap has already resolved the origin and selected app metadata.
 const layout = activeLayout();
+// A native app shell starts in its own product and hides web-only chrome.
+prepareNativeShell(layout.split);
 const moved = redirectFor(
   layout,
   window.location.pathname,
@@ -87,6 +94,9 @@ const MigrationOffer = lazy(() =>
 );
 // The development server uses synthetic migrations; production builds never
 // include them.
+const recipientSuggest = import.meta.env.DEV
+  ? (await import("./dev-data/recipients.ts")).fakeRecipientSuggest
+  : liveRecipientSuggest();
 const migrationClients = import.meta.env.DEV
   ? (await import("./dev-data/migration.ts")).fakeMigrationClients
   : liveMigrationClients();
@@ -404,7 +414,9 @@ if (moved === null || !/^https?:/.test(moved))
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <MigrationClientsProvider value={migrationClients}>
-          <RouterProvider router={router} />
+          <RecipientSuggestProvider value={recipientSuggest}>
+            <RouterProvider router={router} />
+          </RecipientSuggestProvider>
         </MigrationClientsProvider>
       </ToastProvider>
     </QueryClientProvider>,

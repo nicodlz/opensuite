@@ -18,7 +18,9 @@ test("sign-in, MFA setup, backup challenge, disable and sign-out", async ({
   );
   await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Account security" }).click();
   await page.getByLabel("Current password").fill("synthetic-password");
@@ -43,7 +45,9 @@ test("sign-in, MFA setup, backup challenge, disable and sign-out", async ({
   await page.getByRole("button", { name: "Use a backup code" }).click();
   await page.getByLabel("Backup code").fill("backup-code");
   await page.getByRole("button", { name: "Verify" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Account security" }).click();
   await page.getByLabel("Current password").fill("synthetic-password");
@@ -124,7 +128,9 @@ test("sign-in explains each step and focuses the code field", async ({
   // Codes copied from an authenticator often contain a space.
   await totp.fill("123 456");
   await totp.press("Enter");
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
 });
 
 test("account security says why actions wait and keeps backup codes", async ({

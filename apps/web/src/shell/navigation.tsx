@@ -113,11 +113,9 @@ function ProductIcon({
   item: (typeof products)[number];
   size?: number;
 }) {
-  return item.mark ? (
-    <img className="product-mark" src={item.mark} alt="" />
-  ) : (
-    <Icon name={item.icon} {...(size === undefined ? {} : { size })} />
-  );
+  // The black-and-white identity draws products with line icons; the
+  // colour marks stay for launchers and tabs.
+  return <Icon name={item.icon} {...(size === undefined ? {} : { size })} />;
 }
 
 /** Product switcher shown on wide screens. */

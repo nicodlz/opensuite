@@ -138,7 +138,7 @@ test("an organizer invites guests and follows their answers", async ({
 
 const folder = (page: Page, name: string) =>
   page
-    .getByRole("navigation", { name: "Mail folders" })
+    .getByRole("navigation", { name: "Dossiers" })
     .getByRole("button", { name: new RegExp(`^${name}`) });
 const product = (page: Page, name: "Mail" | "Calendar") =>
   page
@@ -147,13 +147,13 @@ const product = (page: Page, name: "Mail" | "Calendar") =>
 /** Messages handed to the synthetic mailbox, read in the Sent folder. */
 async function sent(page: Page) {
   await product(page, "Mail").click();
-  await folder(page, "Sent").click();
-  await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await folder(page, "Envoyés").click();
+  await expect(page.getByRole("heading", { name: "Envoyés" })).toBeVisible();
   await expect(
     page
       .locator(".thread-subject")
       .first()
-      .or(page.getByText("Nothing in Sent.")),
+      .or(page.getByText("Aucun message envoyé")),
   ).toBeVisible();
   return page.locator(".thread-subject");
 }
@@ -168,7 +168,7 @@ async function sentCalendars(page: Page, subject: string) {
         row instanceof HTMLElement ? row.dataset["threadId"] : "",
       ),
     );
-  const reader = page.getByRole("region", { name: "Reading pane" });
+  const reader = page.getByRole("region", { name: "Volet de lecture" });
   const found = new Map<string, string[]>();
   const readAt = async (index: number): Promise<void> => {
     const id = ids[index];
@@ -576,7 +576,9 @@ test("signing out drops the previous session's guests and addresses", async ({
   await page.getByLabel("Email").fill("you@example.test");
   await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Boîte de réception" }),
+  ).toBeVisible();
   await backToCalendar(page);
   // A failed check is reported, never shown as "no unverified answers".
   const banner = page.locator(".cal-banner", {
