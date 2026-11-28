@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { getHealth, getReadiness } from "../api.ts";
 import { Button } from "../ui/button.tsx";
 
@@ -219,39 +218,6 @@ export function StatusPage() {
       </div>
       <Dependencies readiness={readiness.data} />
       <p className="status-footnote">Status reflects these API checks only.</p>
-    </div>
-  );
-}
-
-/** Page for a product that the web app does not provide yet. */
-export function ProductPlaceholder({ name }: { name: string }) {
-  return (
-    <div className="content-wrap">
-      <div className="page-breadcrumb">
-        WORKSPACE <span>/</span> {name.toUpperCase()}
-      </div>
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">PRODUCTS</p>
-          <h1>{name}</h1>
-          <p className="page-subtitle">
-            {name} is not available in the web app yet.
-          </p>
-        </div>
-      </div>
-      <section className="empty-card">
-        <div className="check-icon" aria-hidden="true">
-          ◇
-        </div>
-        <h2>Coming later</h2>
-        <p>
-          This area is reserved for {name.toLowerCase()}. You can check your
-          installation while it is being built.
-        </p>
-        <Button asChild variant="secondary">
-          <Link to="/status">View system status</Link>
-        </Button>
-      </section>
     </div>
   );
 }

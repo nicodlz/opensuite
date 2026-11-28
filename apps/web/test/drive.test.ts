@@ -271,7 +271,7 @@ describe("Drive presentation helpers", () => {
     expect(validName("bad/name")).toBe(false);
     expect(validName("bad\\name")).toBe(false);
     expect(validName("")).toBe(false);
-    expect(formatBytes(1024)).toBe("1.0 KB");
+    expect(formatBytes(1024)).toBe("1,0\u00a0Ko");
     expect(
       sortEntries([
         file,
@@ -358,7 +358,7 @@ describe("Drive drag and drop", () => {
       ok: true,
       items: [file],
     });
-    expect(moveRefusal("self")).toMatch(/into itself/);
+    expect(moveRefusal("self")).toMatch(/dans lui-même/);
   });
   it("reads directories until readEntries returns no entries", async () => {
     const children = ["1", "2", "3", "4", "5"].map(fileEntry);

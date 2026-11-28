@@ -10,12 +10,7 @@ import {
   type Tools,
 } from "./share-shared.ts";
 
-function publicUrl(token: string) {
-  return `${window.location.origin}/drive/api/v1/public/${encodeURIComponent(token)}`;
-}
-function expiresAfter(days: number) {
-  return new Date(Date.now() + days * 86_400_000).toISOString();
-}
+import { expiresAfter, publicUrl } from "./actions.ts";
 export function Links({ tools, query }: { tools: Tools; query: AccessQuery }) {
   const [days, setDays] = useState("7");
   const [error, setError] = useState("");
@@ -27,7 +22,7 @@ export function Links({ tools, query }: { tools: Tools; query: AccessQuery }) {
   async function create() {
     const duration = Number(days);
     if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
-      setError("Choose an expiry between 1 and 365 days.");
+      setError("Choisissez une durée comprise entre 1 et 365 jours.");
       return;
     }
     setError("");
@@ -48,9 +43,9 @@ export function Links({ tools, query }: { tools: Tools; query: AccessQuery }) {
             ) ?? null,
         );
         await tools.refresh();
-        tools.notify("Public link created.");
+        tools.notify("Lien public créé.");
       },
-      () => setError("Could not create a public link. Try again."),
+      () => setError("Impossible de créer un lien public. Réessayez."),
     );
   }
   async function revoke(id: string) {
@@ -60,16 +55,16 @@ export function Links({ tools, query }: { tools: Tools; query: AccessQuery }) {
       async () => {
         await command({ action: "unlink", id: tools.entry.id, linkId: id });
         await tools.refresh();
-        tools.notify("Link revoked.");
+        tools.notify("Lien révoqué.");
       },
-      () => tools.notify("Could not revoke the link. Try again."),
+      () => tools.notify("Impossible de révoquer le lien. Réessayez."),
     );
   }
   return (
-    <section className="drive-share-section" aria-label="Public links">
-      <h3>Public links</h3>
+    <section className="drive-share-section" aria-label="Liens publics">
+      <h3>Accès par lien</h3>
       <p className="field-description">
-        Anyone with an unexpired link can download this file.
+        Toute personne disposant d’un lien encore valide peut télécharger ce fichier.
       </p>
       <LinkCreator
         days={days}
@@ -113,12 +108,12 @@ function LinkList({
   onRevoke: (id: string) => void;
 }) {
   if (links.length === 0)
-    return <p className="drive-share-empty">No active links.</p>;
+    return <p className="drive-share-empty">Aucun lien actif.</p>;
   return (
     <ul className="drive-share-list" ref={listRef}>
       {links.map((link) => {
-        const expires = new Date(link.expiresAt).toLocaleString();
-        const label = `Public link, expires ${expires}`;
+        const expires = new Date(link.expiresAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+        const label = `Lien public, expire le ${expires}`;
         // Without a link key, the server shows a token only when it issues it.
         const token = link.token ?? issued.get(link.id);
         const url = token === undefined ? null : publicUrl(token);
@@ -126,8 +121,8 @@ function LinkList({
           <li key={link.id} data-id={link.id}>
             {url === null ? (
               <span className="drive-share-who">
-                <strong>Link created earlier</strong>
-                <small>Expires {expires}. It can no longer be shown.</small>
+                <strong>Lien créé précédemment</strong>
+                <small>Expire le {expires}. Il ne peut plus être affiché.</small>
               </span>
             ) : (
               <>
@@ -142,10 +137,10 @@ function LinkList({
                   variant="ghost"
                   size="small"
                   className="drive-copy"
-                  aria-label={`Copy ${label}`}
-                  onClick={() => tools.copy(url, "Link copied.")}
+                  aria-label={`Copier : ${label}`}
+                  onClick={() => tools.copy(url, "Lien copié.")}
                 >
-                  Copy
+                  Copier
                 </Button>
               </>
             )}
@@ -153,11 +148,11 @@ function LinkList({
               variant="secondary"
               size="small"
               className="drive-revoke"
-              aria-label={`Revoke ${label}`}
+              aria-label={`Révoquer : ${label}`}
               disabled={busy}
               onClick={() => onRevoke(link.id)}
             >
-              Revoke
+              Révoquer
             </Button>
           </li>
         );
@@ -187,7 +182,7 @@ function LinkCreator({
       <div className="drive-link-create">
         <div className="field">
           <label className="field-label" htmlFor={`${ids}-expiry`}>
-            Expires after (days)
+            Expire après (jours)
           </label>
           <input
             id={`${ids}-expiry`}
@@ -207,7 +202,7 @@ function LinkCreator({
           disabled={busy}
           onClick={onCreate}
         >
-          Create link
+          Créer un lien
         </Button>
       </div>
       {error && (

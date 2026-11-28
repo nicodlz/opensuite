@@ -1,0 +1,949 @@
+/*
+ * Strict black-and-white identity for the screens that opt in with an
+ * element carrying `esuno-mono` (Drive, Contacts, settings, sign-in). The
+ * tokens of the shared theme are replaced while such a screen is shown, so
+ * dialogs, menus and notifications rendered in portals follow it too.
+ *
+ * Safe areas: `--safe-*` default to the browser's insets. The native Android
+ * shell may set them on the root element to its own values.
+ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+:root:has(.esuno-mono) {
+  color-scheme: light;
+  --mono-black: #000;
+  --mono-white: #fff;
+  --background: #fff;
+  --surface: #fff;
+  --surface-muted: #f7f9f9;
+  --surface-raised: #fff;
+  --foreground: #0f1419;
+  --muted: #536471;
+  --border: #cfd9de;
+  --line-soft: #eff3f4;
+  --hover: rgba(15, 20, 25, 0.06);
+  --press: rgba(15, 20, 25, 0.12);
+  --selected: #e7ecee;
+  --accent: #000;
+  --on-accent: #fff;
+  --accent-soft: #eff3f4;
+  --focus: #000;
+  --danger: #c4161c;
+  --danger-soft: #fdecec;
+  --success: #00704a;
+  --success-soft: #e6f4ee;
+  --warning: #7a4d00;
+  --warning-soft: #fff4dc;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+  --radius-card: 16px;
+  --radius-control: 999px;
+  --font-display: var(--font-body);
+  --tap: 48px;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"]:has(.esuno-mono) {
+    color-scheme: dark;
+    --background: #000;
+    --surface: #000;
+    --surface-muted: #16181c;
+    --surface-raised: #16181c;
+    --foreground: #e7e9ea;
+    --muted: #8b9196;
+    --border: #333639;
+    --line-soft: #202327;
+    --hover: rgba(231, 233, 234, 0.08);
+    --press: rgba(231, 233, 234, 0.16);
+    --selected: #202327;
+    --accent: #fff;
+    --on-accent: #000;
+    --accent-soft: #202327;
+    --focus: #fff;
+    --danger: #ff6b6b;
+    --danger-soft: #2d0f10;
+    --success: #3ccf91;
+    --success-soft: #0c2a1e;
+    --warning: #ffcc66;
+    --warning-soft: #2d2410;
+    --scrim: rgba(91, 112, 131, 0.4);
+    --shadow-1: 0 0 0 1px #2f3336;
+    --shadow-2: 0 0 0 1px #2f3336, 0 12px 36px rgba(0, 0, 0, 0.6);
+  }
+}
+:root[data-theme="dark"]:has(.esuno-mono) {
+  color-scheme: dark;
+  --background: #000;
+  --surface: #000;
+  --surface-muted: #16181c;
+  --surface-raised: #16181c;
+  --foreground: #e7e9ea;
+  --muted: #8b9196;
+  --border: #333639;
+  --line-soft: #202327;
+  --hover: rgba(231, 233, 234, 0.08);
+  --press: rgba(231, 233, 234, 0.16);
+  --selected: #202327;
+  --accent: #fff;
+  --on-accent: #000;
+  --accent-soft: #202327;
+  --focus: #fff;
+  --danger: #ff6b6b;
+  --danger-soft: #2d0f10;
+  --success: #3ccf91;
+  --success-soft: #0c2a1e;
+  --warning: #ffcc66;
+  --warning-soft: #2d2410;
+  --scrim: rgba(91, 112, 131, 0.4);
+  --shadow-1: 0 0 0 1px #2f3336;
+  --shadow-2: 0 0 0 1px #2f3336, 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Base ---------------------------------------------------------------- */
+:root:has(.esuno-mono) body {
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-tap-highlight-color: transparent;
+}
+:root:has(.esuno-mono) ::selection {
+  background: var(--foreground);
+  color: var(--background);
+}
+:root:has(.esuno-mono) :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:root:has(.esuno-mono) h1,
+:root:has(.esuno-mono) h2,
+:root:has(.esuno-mono) h3 {
+  letter-spacing: -0.02em;
+}
+:root:has(.esuno-mono) :is(button, a, input, label, [role="button"]) {
+  touch-action: manipulation;
+}
+/* Inside the Esuno Android app, the page is the app: no rubber band. */
+:root[data-esuno-app] {
+  overscroll-behavior: none;
+}
+:root[data-esuno-app] body {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-esuno-app] :is(input, textarea, [contenteditable], pre, .selectable) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---- Buttons, fields, menus, dialogs, notifications ---------------------- */
+:root:has(.esuno-mono) .button {
+  border-radius: 999px;
+  font-weight: 600;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+:root:has(.esuno-mono) .button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+:root:has(.esuno-mono) .button-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:root:has(.esuno-mono) .button-primary:hover:not(:disabled) {
+  background: var(--accent);
+  opacity: 0.86;
+  transform: none;
+}
+:root:has(.esuno-mono) .button-secondary {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .button-secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .button-ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .button-danger {
+  background: var(--danger);
+  color: #fff;
+}
+:root:has(.esuno-mono) .field-input {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+:root:has(.esuno-mono) .field-input:focus {
+  border-color: var(--foreground);
+  outline: 1px solid var(--foreground);
+  outline-offset: 0;
+}
+:root:has(.esuno-mono) .field-label {
+  font-weight: 600;
+}
+:root:has(.esuno-mono) .menu-content {
+  min-width: 232px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: mono-pop 140ms var(--ease-out);
+}
+:root:has(.esuno-mono) .menu-item {
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 0;
+  font-weight: 500;
+}
+:root:has(.esuno-mono) .menu-item[data-highlighted] {
+  outline: 0;
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .menu-item[data-disabled] {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+:root:has(.esuno-mono) .menu-item.is-danger {
+  color: var(--danger);
+}
+:root:has(.esuno-mono) .menu-item kbd {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+:root:has(.esuno-mono) .menu-separator {
+  margin: 6px 0;
+  background: var(--line-soft);
+}
+:root:has(.esuno-mono) .dialog-overlay {
+  background: var(--scrim);
+  animation: mono-fade 160ms ease;
+}
+:root:has(.esuno-mono) .dialog-content {
+  width: min(480px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 20px;
+  padding: 24px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  animation: mono-dialog 180ms var(--ease-out);
+}
+:root:has(.esuno-mono) .dialog-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:root:has(.esuno-mono) .dialog-actions {
+  gap: 8px;
+}
+:root:has(.esuno-mono) .toast[data-state="open"] {
+  border: 0;
+  border-radius: 12px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: var(--shadow-2);
+  animation: mono-toast 220ms var(--ease-out);
+}
+:root:has(.esuno-mono) .toast .button {
+  color: inherit;
+}
+:root:has(.esuno-mono) .toast-action.button {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:root:has(.esuno-mono) .toast-action.button:hover,
+:root:has(.esuno-mono) .toast-close.button:hover {
+  background: color-mix(in srgb, var(--background) 16%, transparent);
+}
+:root:has(.esuno-mono) kbd {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+@media (max-width: 900px) {
+  :root:has(.esuno-mono) .toast-viewport {
+    bottom: calc(88px + var(--safe-bottom));
+  }
+  :root:has(.esuno-mono.has-bottom-nav) .toast-viewport {
+    bottom: calc(148px + var(--safe-bottom));
+  }
+}
+
+/* ---- Application frame --------------------------------------------------- */
+:root:has(.esuno-mono) .shell {
+  height: 100dvh;
+}
+:root:has(.esuno-mono) .shell-rail {
+  background: var(--background);
+  color: var(--foreground);
+  border-right: 1px solid var(--line-soft);
+}
+:root:has(.esuno-mono) .shell-rail-link {
+  color: var(--muted);
+}
+:root:has(.esuno-mono) .shell-rail-link:hover .shell-rail-icon {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .shell-rail-link.active {
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-rail-link.active .shell-rail-icon,
+:root:has(.esuno-mono) .shell-rail-link.active .shell-rail-icon:has(.product-mark) {
+  background: var(--selected);
+  box-shadow: none;
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .product-mark {
+  filter: grayscale(1) brightness(1.6);
+}
+:root:has(.esuno-mono) .shell-rail-icon:has(.product-mark),
+:root:has(.esuno-mono) .shell-rail-link.active .shell-rail-icon:has(.product-mark) {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #0f1419;
+}
+:root:has(.esuno-mono) .shell-rail-link.active .shell-rail-icon:has(.product-mark) {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+:root:has(.esuno-mono) .shell-rail-link.active .product-mark {
+  filter: grayscale(1) brightness(2.2);
+}
+:root:has(.esuno-mono) .shell-sidebar {
+  background: var(--background);
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-product-name {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+:root:has(.esuno-mono) .shell-primary.button {
+  width: auto;
+  min-height: 56px;
+  padding: 0 24px 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow-2);
+  font-weight: 600;
+}
+:root:has(.esuno-mono) .shell-primary.button:hover {
+  background: var(--surface-muted);
+}
+:root:has(.esuno-mono) .shell-nav-heading {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+:root:has(.esuno-mono) .shell-nav-heading button:hover {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .shell-nav-item {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-nav-item:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-nav-item.active {
+  background: var(--selected);
+  color: var(--foreground);
+  font-weight: 700;
+}
+:root:has(.esuno-mono) .shell-nav-item.drop-target {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--foreground);
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-nav-count {
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-topbar {
+  height: calc(var(--topbar-height) + var(--safe-top));
+  padding-top: var(--safe-top);
+  background: var(--background);
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-actions .button-ghost {
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-actions .button-ghost:hover,
+:root:has(.esuno-mono) .shell-icon-button:hover {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .shell-avatar-button .avatar {
+  background: var(--foreground);
+  color: var(--background);
+}
+:root:has(.esuno-mono) .shell-searchbox {
+  height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+:root:has(.esuno-mono) .shell-searchbox:focus-within {
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-searchbox input,
+:root:has(.esuno-mono) .shell-searchbox:focus-within input {
+  color: var(--foreground);
+}
+:root:has(.esuno-mono) .shell-searchbox input::placeholder,
+:root:has(.esuno-mono) .shell-searchbox:focus-within input::placeholder {
+  color: var(--muted);
+}
+:root:has(.esuno-mono) .shell-searchbox button:hover,
+:root:has(.esuno-mono) .shell-searchbox button[aria-pressed="true"] {
+  background: var(--hover);
+}
+:root:has(.esuno-mono) .shell-rail :focus-visible,
+:root:has(.esuno-mono) .shell-sidebar :focus-visible,
+:root:has(.esuno-mono) .shell-topbar :focus-visible {
+  outline-color: var(--focus);
+}
+:root:has(.esuno-mono) .skip-link {
+  background: var(--foreground);
+  color: var(--background);
+}
+:root:has(.esuno-mono) .page-loading {
+  background: var(--foreground);
+}
+@media (max-width: 900px) {
+  :root:has(.esuno-mono) .shell-sidebar {
+    width: min(320px, 86vw);
+    padding-top: calc(14px + var(--safe-top));
+    padding-bottom: calc(12px + var(--safe-bottom));
+    padding-left: calc(12px + var(--safe-left));
+    border-radius: 0 20px 20px 0;
+    will-change: transform;
+  }
+  :root:has(.esuno-mono) .nav-open .shell-sidebar {
+    box-shadow: var(--shadow-2);
+    transition: transform 260ms var(--ease-out);
+  }
+  :root:has(.esuno-mono) .shell-sidebar {
+    transition:
+      transform 220ms var(--ease-out),
+      visibility 0s linear 220ms;
+  }
+  :root:has(.esuno-mono) .nav-open .shell-scrim {
+    background: var(--scrim);
+  }
+  :root:has(.esuno-mono) .shell-mobile-products {
+    border-top-color: var(--line-soft);
+  }
+  :root:has(.esuno-mono) .shell-mobile-products a {
+    color: var(--muted);
+  }
+  :root:has(.esuno-mono) .shell-mobile-products a[aria-current="page"] {
+    background: var(--selected);
+    color: var(--foreground);
+  }
+  :root:has(.esuno-mono) .shell-fab {
+    right: calc(16px + var(--safe-right));
+    bottom: calc(16px + var(--safe-bottom));
+    width: 56px;
+    height: 56px;
+    margin: 0;
+    border-radius: 16px;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-2);
+    transition: transform 160ms var(--ease-out);
+  }
+  :root:has(.esuno-mono) .shell-fab:active {
+    transform: scale(0.94);
+  }
+  :root:has(.esuno-mono.has-bottom-nav) .shell-fab {
+    bottom: calc(80px + 16px + var(--safe-bottom));
+  }
+  :root:has(.esuno-mono) .shell-body {
+    padding-right: var(--safe-right);
+    padding-left: var(--safe-left);
+  }
+}
+@media (pointer: coarse) {
+  :root:has(.esuno-mono) .shell-nav-item {
+    min-height: var(--tap);
+  }
+  :root:has(.esuno-mono) .shell-menu-button,
+  :root:has(.esuno-mono) .shell-drawer-close,
+  :root:has(.esuno-mono) .shell-avatar-button.button {
+    width: var(--tap);
+    height: var(--tap);
+  }
+  :root:has(.esuno-mono) .menu-item {
+    min-height: var(--tap);
+  }
+}
+/* Web-only chrome is hidden inside the Android app. */
+:root[data-esuno-app] .shell-rail,
+:root[data-esuno-app="drive"] .shell-mobile-products,
+:root[data-esuno-app] .notification-prompt,
+:root[data-esuno-app] .web-only {
+  display: none !important;
+}
+
+/* ---- Shared mono primitives --------------------------------------------- */
+.mono-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  transition: background 120ms ease;
+}
+.mono-icon-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.mono-icon-button:active:not(:disabled) {
+  background: var(--press);
+}
+.mono-icon-button[aria-pressed="true"] {
+  background: var(--selected);
+}
+.mono-icon-button:disabled {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .mono-icon-button {
+    width: var(--tap);
+    height: var(--tap);
+  }
+}
+.mono-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mono-chip:hover {
+  background: var(--hover);
+}
+.mono-chip[aria-pressed="true"],
+.mono-chip.is-active {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+@media (pointer: coarse) {
+  .mono-chip {
+    height: 40px;
+    position: relative;
+  }
+  .mono-chip::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+.mono-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+  font-size: 16px;
+  text-transform: uppercase;
+  user-select: none;
+}
+.mono-avatar.is-outline {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.mono-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--line-soft) 0%,
+    var(--surface-muted) 50%,
+    var(--line-soft) 100%
+  );
+  background-size: 200% 100%;
+  animation: mono-shimmer 1.2s linear infinite;
+}
+.mono-spinner {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--line-soft);
+  border-top-color: var(--foreground);
+  border-radius: 999px;
+  animation: mono-spin 700ms linear infinite;
+}
+.mono-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 64px 24px;
+  text-align: center;
+}
+.mono-empty-art {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.mono-empty strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.mono-empty p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.mono-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.mono-banner.is-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.mono-banner a {
+  margin-left: auto;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Bottom sheet -------------------------------------------------------- */
+.sheet-overlay {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: var(--scrim);
+  animation: mono-fade 200ms ease;
+}
+.sheet {
+  position: fixed;
+  z-index: 71;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--viewport-height, 100dvh) - var(--safe-top) - 24px);
+  padding-bottom: var(--safe-bottom);
+  border-radius: 20px 20px 0 0;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow-2);
+  outline: 0;
+  animation: mono-sheet 280ms var(--ease-out);
+  will-change: transform;
+  touch-action: none;
+}
+.sheet-handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 28px;
+  cursor: grab;
+}
+.sheet-handle::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  min-height: 48px;
+  padding: 0 20px 8px;
+}
+.sheet-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-bottom: 8px;
+}
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 24px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 15px;
+  text-align: left;
+}
+.sheet-item:active,
+.sheet-item:hover {
+  background: var(--hover);
+}
+.sheet-item:disabled {
+  opacity: 0.4;
+}
+.sheet-item.is-danger {
+  color: var(--danger);
+}
+.sheet-separator {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--line-soft);
+}
+
+/* ---- Gesture feedback ---------------------------------------------------- */
+.pull-indicator {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--foreground);
+  opacity: 0;
+  transform: translateY(-48px);
+  pointer-events: none;
+}
+.pull-indicator .mono-spinner {
+  animation-play-state: paused;
+}
+.pull-indicator.is-refreshing .mono-spinner {
+  animation-play-state: running;
+}
+.edge-back {
+  position: fixed;
+  z-index: 90;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  opacity: 0;
+  transform: translateX(-48px);
+  pointer-events: none;
+}
+.swipe-row {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.swipe-row-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+  visibility: hidden;
+}
+.swipe-row-actions.is-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.swipe-row-actions > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.swipe-row-content {
+  position: relative;
+  background: var(--background);
+  will-change: transform;
+}
+
+@keyframes mono-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mono-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes mono-dialog {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.98);
+  }
+}
+@keyframes mono-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes mono-toast {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes mono-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes mono-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.esuno-mono) *,
+  :root:has(.esuno-mono) *::before,
+  :root:has(.esuno-mono) *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .mono-spinner {
+    animation-duration: 1.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+:root:has(.esuno-mono) .shell-logo {
+  border-radius: 12px;
+  background: #0f1419;
+}
+:root:has(.esuno-mono) .shell-logo img {
+  filter: grayscale(1) brightness(1.6);
+}
+
+/* ---- Selection bar ----------------------------------------------------- */
+.selection-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  margin: 12px 16px 12px 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  animation: mono-fade 120ms ease;
+}
+.selection-bar-count {
+  font-weight: 600;
+}
+.selection-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 12px;
+}
+
+@media (max-width: 700px) {
+  .selection-bar {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    right: 0;
+    left: 0;
+    min-height: calc(var(--topbar-height, 60px) + var(--safe-top));
+    margin: 0;
+    padding: var(--safe-top) 8px 0;
+    border-radius: 0;
+    background: var(--background);
+    box-shadow: 0 1px 0 var(--line-soft);
+  }
+  .selection-bar-actions {
+    margin-left: auto;
+  }
+}
+
+/* Screens that have their own primary action hide the floating button. */
+:root:has(.esuno-mono.no-fab) .shell-fab {
+  display: none;
+}

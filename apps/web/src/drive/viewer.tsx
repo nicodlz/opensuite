@@ -1,34 +1,25 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as React from "react";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
-import { Button } from "../ui/button.tsx";
-import { Icon } from "../ui/icons.tsx";
+import { useEffect, useRef, useState } from "react";
+import { MoreMenu, type MenuAction } from "../ui/action-menu.tsx";
+import { Glyph } from "../ui/glyphs.tsx";
 import { driveTransport } from "./client.ts";
-import { canPreview, formatBytes, type DriveEntry } from "./model.ts";
-
-const TEXT_LIMIT = 512 * 1024;
-// Stored types are verified by signature, so text files usually arrive as
-// application/octet-stream; the name tells them apart.
-const textNames =
-  /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|toml|ini|cfg|conf|env|sh|bash|zsh|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|js|mjs|cjs|ts|tsx|jsx|css|scss|html?|sql|srt|vtt|tex)$/i;
-
-type Kind = "image" | "pdf" | "text" | "none";
-function viewerKind(entry: DriveEntry): Kind {
-  if (canPreview(entry))
-    return entry.contentType === "application/pdf" ? "pdf" : "image";
-  if (
-    entry.kind === "file" &&
-    entry.state === "ready" &&
-    (entry.contentType?.startsWith("text/") || textNames.test(entry.name))
-  )
-    return "text";
-  return "none";
-}
+import { formatBytes, type DriveEntry } from "./model.ts";
+import { attachViewerGestures, MAX_SCALE, type ViewerGestures } from "./viewer-gestures.ts";
+import {
+  ImageView,
+  MediaView,
+  NoPreview,
+  PdfView,
+  TextView,
+  viewerKind,
+} from "./viewer-media.tsx";
 
 /**
- * Full-screen viewer for the files of the current listing: images with zoom,
- * PDFs rendered in the page, text files, and a download card for the rest.
- * Arrow keys move between files.
+ * Full-screen preview of the files of the current listing: images (pinch,
+ * double-tap and wheel zoom), PDFs, text, video and audio, and a download
+ * card for the rest. Arrow keys, the side buttons or a swipe move between
+ * files; Escape, Back or a swipe down closes it.
  */
 export function Viewer({
   files,
@@ -36,371 +27,175 @@ export function Viewer({
   onIndex,
   onClose,
   onDownload,
+  actions,
 }: {
   files: readonly DriveEntry[];
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
   onDownload: (entry: DriveEntry) => void;
+  actions: (entry: DriveEntry) => MenuAction[];
 }) {
   const entry = files[index];
-  // Zoom belongs to one file; another file opens fitted to the screen.
-  const [zoomed, setZoomed] = React.useState<{ id: string; zoom: number }>();
-  const zoom = zoomed && zoomed.id === entry?.id ? zoomed.zoom : null;
-  const setZoom = (value: number | null) =>
-    setZoomed(
-      value === null || !entry ? undefined : { id: entry.id, zoom: value },
+  const kind = entry ? viewerKind(entry) : "none";
+  const [scale, setScale] = useState(1);
+  const [pdfZoomOf, setPdfZoomOf] = useState({ id: "", zoom: 1 });
+  const pdfZoom = pdfZoomOf.id === entry?.id ? pdfZoomOf.zoom : 1;
+  const stage = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const gestures = useRef<ViewerGestures | null>(null);
+  const latest = useRef({ index, count: files.length, kind, onIndex, onClose });
+  useEffect(() => {
+    latest.current = { index, count: files.length, kind, onIndex, onClose };
+  });
+  useEffect(() => {
+    const element = stage.current;
+    const moving = track.current;
+    if (!element || !moving) return undefined;
+    const attached = attachViewerGestures(
+      element,
+      () => layer.current,
+      moving,
+      () => document.querySelector<HTMLElement>(".drive-viewer-overlay"),
+      {
+        canStep: (delta) => {
+          const next = latest.current.index + delta;
+          return next >= 0 && next < latest.current.count;
+        },
+        step: (delta) => latest.current.onIndex(latest.current.index + delta),
+        close: () => latest.current.onClose(),
+        zoomable: () => latest.current.kind === "image",
+        atTop: () => {
+          const scroller = element.querySelector<HTMLElement>("[data-scroll]");
+          return !scroller || scroller.scrollTop <= 0;
+        },
+        onScale: setScale,
+      },
     );
+    gestures.current = attached;
+    return () => {
+      attached.detach();
+      gestures.current = null;
+    };
+  }, []);
   // Neighbouring images load ahead so moving through a folder is instant.
-  React.useEffect(() => {
+  useEffect(() => {
     for (const near of [files[index - 1], files[index + 1]])
-      if (near && viewerKind(near) === "image")
-        new Image().src = driveTransport.preview(near.id);
+      if (near && viewerKind(near) === "image") new Image().src = driveTransport.preview(near.id);
   }, [files, index]);
   if (!entry) return null;
-  const kind = viewerKind(entry);
   const zoomable = kind === "image" || kind === "pdf";
+  // Another file opens fitted to the screen.
   const step = (delta: number) => {
     const next = index + delta;
-    if (next >= 0 && next < files.length) onIndex(next);
+    if (next < 0 || next >= files.length) return;
+    gestures.current?.reset();
+    onIndex(next);
   };
-  const scale = zoom ?? 1;
-  const zoomBy = (factor: number) =>
-    setZoom(Math.min(8, Math.max(0.1, scale * factor)));
+  const current = kind === "pdf" ? pdfZoom : scale;
+  const zoomTo = (value: number) => {
+    if (kind === "pdf") setPdfZoomOf({ id: entry.id, zoom: Math.min(4, Math.max(0.5, value)) });
+    else gestures.current?.zoomTo(value);
+  };
   return (
-    <DialogPrimitive.Root
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="drive-viewer-overlay" />
         <DialogPrimitive.Content
-          className="drive-viewer"
+          className="drive-viewer esuno-mono-viewer"
           aria-describedby={undefined}
+          data-no-edge-swipe
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") step(-1);
             else if (event.key === "ArrowRight") step(1);
-            else if (zoomable && (event.key === "+" || event.key === "="))
-              zoomBy(1.25);
-            else if (zoomable && event.key === "-") zoomBy(0.8);
-            else if (zoomable && event.key === "0") setZoom(null);
+            else if (zoomable && (event.key === "+" || event.key === "=")) zoomTo(current * 1.25);
+            else if (zoomable && event.key === "-") zoomTo(current / 1.25);
+            else if (zoomable && event.key === "0") zoomTo(1);
             else return;
             event.preventDefault();
           }}
         >
           <header className="drive-viewer-bar">
-            <DialogPrimitive.Title className="drive-viewer-title">
-              {entry.name}
-            </DialogPrimitive.Title>
-            <span className="drive-viewer-meta">
-              {formatBytes(entry.size)}
-              {files.length > 1 && ` · ${index + 1} of ${files.length}`}
-            </span>
+            <DialogPrimitive.Close asChild>
+              <button type="button" className="mono-icon-button" aria-label="Fermer l’aperçu">
+                <Glyph name="back" />
+              </button>
+            </DialogPrimitive.Close>
+            <div className="drive-viewer-heading">
+              <DialogPrimitive.Title className="drive-viewer-title">{entry.name}</DialogPrimitive.Title>
+              <span className="drive-viewer-meta">
+                {formatBytes(entry.size)}
+                {files.length > 1 && ` · ${index + 1} sur ${files.length}`}
+              </span>
+            </div>
             <div className="drive-viewer-tools">
               {zoomable && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    aria-label="Zoom out"
-                    onClick={() => zoomBy(0.8)}
+                <fieldset className="drive-viewer-zoom">
+                  <legend className="visually-hidden">Zoom</legend>
+                  <button type="button" className="mono-icon-button" aria-label="Zoom arrière" onClick={() => zoomTo(current / 1.25)}>
+                    <Glyph name="minus" />
+                  </button>
+                  <button type="button" className="drive-viewer-zoom-value" aria-label="Ajuster à l’écran" onClick={() => zoomTo(1)}>
+                    {Math.round(current * 100)} %
+                  </button>
+                  <button
+                    type="button"
+                    className="mono-icon-button"
+                    aria-label="Zoom avant"
+                    disabled={kind === "image" && current >= MAX_SCALE}
+                    onClick={() => zoomTo(current * 1.25)}
                   >
-                    <Icon name="minus" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    className="drive-viewer-zoom"
-                    aria-label="Fit to screen"
-                    onClick={() => setZoom(null)}
-                  >
-                    {zoom === null ? "Fit" : `${Math.round(zoom * 100)}%`}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    aria-label="Zoom in"
-                    onClick={() => zoomBy(1.25)}
-                  >
-                    <Icon name="plus" />
-                  </Button>
-                </>
+                    <Glyph name="plus" />
+                  </button>
+                </fieldset>
               )}
-              <Button
-                variant="ghost"
-                size="small"
-                aria-label="Download"
-                onClick={() => onDownload(entry)}
-              >
-                <Icon name="download" />
-              </Button>
-              <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="small" aria-label="Close preview">
-                  <Icon name="close" />
-                </Button>
-              </DialogPrimitive.Close>
+              <button type="button" className="mono-icon-button" aria-label="Télécharger" onClick={() => onDownload(entry)}>
+                <Glyph name="download" />
+              </button>
+              <MoreMenu label="Plus d’actions" actions={actions(entry)} />
             </div>
           </header>
-          <div className="drive-viewer-stage">
-            {kind === "image" && (
-              <ImageView key={entry.id} entry={entry} zoom={zoom} />
-            )}
-            {kind === "pdf" && (
-              <PdfView key={entry.id} entry={entry} zoom={scale} />
-            )}
-            {kind === "text" && <TextView key={entry.id} entry={entry} />}
-            {kind === "none" && (
-              <NoPreview entry={entry} onDownload={() => onDownload(entry)} />
-            )}
+          <div
+            ref={stage}
+            className={`drive-viewer-stage is-${kind}${scale > 1.01 ? " is-zoomed" : ""}`}
+            onWheel={(event) => {
+              if (kind !== "image" || !(event.ctrlKey || event.metaKey || scale > 1.01)) return;
+              if (event.ctrlKey || event.metaKey)
+                gestures.current?.zoomTo(scale * Math.exp(-event.deltaY / 300), { x: event.clientX, y: event.clientY });
+              else gestures.current?.pan(-event.deltaX, -event.deltaY);
+            }}
+            onPointerMove={(event) => {
+              if (event.pointerType === "mouse" && event.buttons === 1 && scale > 1.01)
+                gestures.current?.pan(event.movementX, event.movementY);
+            }}
+            onDoubleClick={(event) => {
+              if (kind === "image")
+                gestures.current?.zoomTo(scale > 1.01 ? 1 : 2.5, { x: event.clientX, y: event.clientY });
+            }}
+          >
+            <div ref={track} className="drive-viewer-track">
+              <div ref={layer} className="drive-viewer-layer">
+                {kind === "image" && <ImageView key={entry.id} entry={entry} />}
+                {kind === "pdf" && <PdfView key={entry.id} entry={entry} zoom={pdfZoom} />}
+                {kind === "text" && <TextView key={entry.id} entry={entry} />}
+                {(kind === "video" || kind === "audio") && <MediaView key={entry.id} entry={entry} kind={kind} />}
+                {kind === "none" && <NoPreview entry={entry} onDownload={() => onDownload(entry)} />}
+              </div>
+            </div>
           </div>
           {index > 0 && (
-            <button
-              type="button"
-              className="drive-viewer-nav previous"
-              aria-label="Previous file"
-              onClick={() => step(-1)}
-            >
-              <Icon name="chevronLeft" size={28} />
+            <button type="button" className="drive-viewer-nav previous" aria-label="Fichier précédent" onClick={() => step(-1)}>
+              <Glyph name="chevronLeft" size={28} />
             </button>
           )}
           {index < files.length - 1 && (
-            <button
-              type="button"
-              className="drive-viewer-nav next"
-              aria-label="Next file"
-              onClick={() => step(1)}
-            >
-              <Icon name="chevronRight" size={28} />
+            <button type="button" className="drive-viewer-nav next" aria-label="Fichier suivant" onClick={() => step(1)}>
+              <Glyph name="chevronRight" size={28} />
             </button>
           )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
-}
-
-function ImageView({
-  entry,
-  zoom,
-}: {
-  entry: DriveEntry;
-  zoom: number | null;
-}) {
-  const [state, setState] = React.useState<"loading" | "ready" | "failed">(
-    "loading",
-  );
-  const [natural, setNatural] = React.useState({ width: 0, height: 0 });
-  if (state === "failed")
-    return <p className="drive-viewer-message">This image could not load.</p>;
-  return (
-    <>
-      {state === "loading" && <Spinner />}
-      <img
-        className={`drive-viewer-image${zoom === null ? " fit" : ""}`}
-        src={driveTransport.preview(entry.id)}
-        alt={entry.name}
-        draggable={false}
-        style={
-          zoom === null || natural.width === 0
-            ? undefined
-            : { width: natural.width * zoom, height: natural.height * zoom }
-        }
-        hidden={state === "loading"}
-        onLoad={(event) => {
-          setNatural({
-            width: event.currentTarget.naturalWidth,
-            height: event.currentTarget.naturalHeight,
-          });
-          setState("ready");
-        }}
-        onError={() => setState("failed")}
-      />
-    </>
-  );
-}
-
-async function loadPdf(url: string): Promise<PDFDocumentLoadingTask> {
-  const [pdfjs, worker] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  // The app's script policy has no wasm-unsafe-eval; decoders fall back to JS.
-  return pdfjs.getDocument({ url, useWasm: false, enableXfa: false });
-}
-
-function PdfView({ entry, zoom }: { entry: DriveEntry; zoom: number }) {
-  const [doc, setDoc] = React.useState<PDFDocumentProxy | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  const [width, setWidth] = React.useState(0);
-  const frame = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    let task: PDFDocumentLoadingTask | null = null;
-    let cancelled = false;
-    loadPdf(driveTransport.preview(entry.id))
-      .then(async (loading) => {
-        task = loading;
-        if (cancelled) return loading.destroy();
-        setDoc(await loading.promise);
-        return undefined;
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-      void task?.destroy();
-    };
-  }, [entry.id]);
-  React.useEffect(() => {
-    const element = frame.current;
-    if (!element) return undefined;
-    const observer = new ResizeObserver(([size]) =>
-      setWidth(Math.min(size?.contentRect.width ?? 0, 960)),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div className="drive-viewer-pdf" ref={frame}>
-      {failed ? (
-        <p className="drive-viewer-message">This PDF could not be displayed.</p>
-      ) : doc === null || width === 0 ? (
-        <Spinner />
-      ) : (
-        Array.from({ length: doc.numPages }, (_, page) => (
-          <PdfPage
-            key={page}
-            doc={doc}
-            number={page + 1}
-            width={width * zoom}
-          />
-        ))
-      )}
-    </div>
-  );
-}
-
-// Pages render once they come near the screen, so long documents open fast.
-function PdfPage({
-  doc,
-  number,
-  width,
-}: {
-  doc: PDFDocumentProxy;
-  number: number;
-  width: number;
-}) {
-  const canvas = React.useRef<HTMLCanvasElement>(null);
-  const [ratio, setRatio] = React.useState(Math.SQRT2);
-  const [near, setNear] = React.useState(false);
-  React.useEffect(() => {
-    const element = canvas.current;
-    if (!element) return undefined;
-    const observer = new IntersectionObserver(
-      ([visible]) => {
-        if (visible?.isIntersecting) setNear(true);
-      },
-      { rootMargin: "800px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  React.useEffect(() => {
-    if (!near) return undefined;
-    let task: { cancel: () => void } | null = null;
-    let cancelled = false;
-    void doc.getPage(number).then((page) => {
-      const base = page.getViewport({ scale: 1 });
-      if (cancelled) return null;
-      setRatio(base.height / base.width);
-      // Browsers refuse very large canvases; deep zoom stays within ~16 MP.
-      const scale = Math.min(
-        (width / base.width) * (window.devicePixelRatio || 1),
-        Math.sqrt(16_000_000 / (base.width * base.height)),
-      );
-      const viewport = page.getViewport({ scale });
-      const element = canvas.current;
-      if (!element) return null;
-      element.width = Math.floor(viewport.width);
-      element.height = Math.floor(viewport.height);
-      const render = page.render({ canvas: element, viewport });
-      task = render;
-      return render.promise.catch(() => null);
-    });
-    return () => {
-      cancelled = true;
-      task?.cancel();
-    };
-  }, [doc, number, width, near]);
-  return (
-    <canvas
-      ref={canvas}
-      className="drive-viewer-page"
-      aria-label={`Page ${number}`}
-      style={{ width, height: width * ratio }}
-    />
-  );
-}
-
-function TextView({ entry }: { entry: DriveEntry }) {
-  const [text, setText] = React.useState<string | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  React.useEffect(() => {
-    let cancelled = false;
-    driveTransport.text(entry.id).then(
-      (value) => {
-        if (!cancelled) setText(value);
-        return null;
-      },
-      () => {
-        if (!cancelled) setFailed(true);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [entry.id]);
-  if (failed || text?.includes("\u0000"))
-    return <p className="drive-viewer-message">This file is not plain text.</p>;
-  if (text === null) return <Spinner />;
-  return (
-    <div className="drive-viewer-text">
-      {entry.size > TEXT_LIMIT && (
-        <p className="drive-viewer-note">
-          Showing the first {formatBytes(TEXT_LIMIT)}. Download the file to see
-          all of it.
-        </p>
-      )}
-      <pre>{text}</pre>
-    </div>
-  );
-}
-
-function NoPreview({
-  entry,
-  onDownload,
-}: {
-  entry: DriveEntry;
-  onDownload: () => void;
-}) {
-  return (
-    <div className="drive-viewer-card">
-      <Icon name="draft" size={40} />
-      <strong>{entry.name}</strong>
-      <span>
-        {formatBytes(entry.size)}
-        {entry.state === "ready" ? " · No preview for this file type" : ""}
-      </span>
-      <Button onClick={onDownload} disabled={entry.state !== "ready"}>
-        <Icon name="download" /> Download
-      </Button>
-    </div>
-  );
-}
-
-function Spinner() {
-  return <output className="drive-viewer-spinner" aria-label="Loading" />;
 }
