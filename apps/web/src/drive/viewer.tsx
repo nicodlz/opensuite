@@ -1,34 +1,28 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as React from "react";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
-import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icons.tsx";
 import { driveTransport } from "./client.ts";
-import { canPreview, formatBytes, type DriveEntry } from "./model.ts";
+import { formatBytes, type DriveEntry } from "./model.ts";
+import { ImageView, useStageGestures } from "./viewer-stage.tsx";
+import {
+  MediaView,
+  NoPreview,
+  PdfView,
+  TextView,
+  viewerKind,
+} from "./viewer-views.tsx";
+// Vite injects the stylesheet; there is nothing to bind.
+// oxlint-disable-next-line import/no-unassigned-import
+import "./viewer.css";
 
-const TEXT_LIMIT = 512 * 1024;
-// Stored types are verified by signature, so text files usually arrive as
-// application/octet-stream; the name tells them apart.
-const textNames =
-  /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|toml|ini|cfg|conf|env|sh|bash|zsh|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|js|mjs|cjs|ts|tsx|jsx|css|scss|html?|sql|srt|vtt|tex)$/i;
-
-type Kind = "image" | "pdf" | "text" | "none";
-function viewerKind(entry: DriveEntry): Kind {
-  if (canPreview(entry))
-    return entry.contentType === "application/pdf" ? "pdf" : "image";
-  if (
-    entry.kind === "file" &&
-    entry.state === "ready" &&
-    (entry.contentType?.startsWith("text/") || textNames.test(entry.name))
-  )
-    return "text";
-  return "none";
-}
+const CHROME_IDLE_MS = 2600;
 
 /**
- * Full-screen viewer for the files of the current listing: images with zoom,
- * PDFs rendered in the page, text files, and a download card for the rest.
- * Arrow keys move between files.
+ * Full-screen, black immersive viewer for the files of the current listing.
+ * Images pinch, double-tap and wheel zoom; files swipe sideways and pull
+ * down to close; PDFs scroll by page; text shows in monospace; video and
+ * audio use native controls; everything else gets a download card. The top
+ * and bottom bars fade away while looking and come back on a tap.
  */
 export function Viewer({
   files,
@@ -36,37 +30,94 @@ export function Viewer({
   onIndex,
   onClose,
   onDownload,
+  onShare,
 }: {
   files: readonly DriveEntry[];
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
   onDownload: (entry: DriveEntry) => void;
+  onShare?: (entry: DriveEntry) => void;
 }) {
   const entry = files[index];
-  // Zoom belongs to one file; another file opens fitted to the screen.
-  const [zoomed, setZoomed] = React.useState<{ id: string; zoom: number }>();
-  const zoom = zoomed && zoomed.id === entry?.id ? zoomed.zoom : null;
-  const setZoom = (value: number | null) =>
-    setZoomed(
-      value === null || !entry ? undefined : { id: entry.id, zoom: value },
-    );
+  const kind = entry ? viewerKind(entry) : "none";
+  const [chrome, setChrome] = React.useState(true);
+  const [menu, setMenu] = React.useState(false);
+  const [details, setDetails] = React.useState(false);
+  const [pdfZoom, setPdfZoom] = React.useState<{ id: string; zoom: number }>();
+  const [page, setPage] = React.useState<{
+    id: string;
+    at: number;
+    of: number;
+  }>();
+  const idle = React.useRef<number | undefined>(undefined);
+  const {
+    stageRef: gestureStageRef,
+    contentRef: gestureContentRef,
+    handlers: gestureHandlers,
+    ...gestures
+  } = useStageGestures({
+    entryId: entry?.id ?? "",
+    zoomable: kind === "image",
+    dismissable: kind === "image" || kind === "none" || kind === "audio",
+    canPrevious: index > 0,
+    canNext: index < files.length - 1,
+    onStep: (delta) => onIndex(index + delta),
+    onDismiss: onClose,
+    onTap: () => setChrome((shown) => !shown),
+  });
   // Neighbouring images load ahead so moving through a folder is instant.
   React.useEffect(() => {
-    for (const near of [files[index - 1], files[index + 1]])
+    for (const near of [files[index - 1], files[index + 1], files[index + 2]])
       if (near && viewerKind(near) === "image")
         new Image().src = driveTransport.preview(near.id);
   }, [files, index]);
+  React.useEffect(() => () => window.clearTimeout(idle.current), []);
+  const onPage = React.useCallback(
+    (at: number, of: number) => {
+      if (entry) setPage({ id: entry.id, at, of });
+    },
+    [entry],
+  );
   if (!entry) return null;
-  const kind = viewerKind(entry);
-  const zoomable = kind === "image" || kind === "pdf";
+  const showChrome = (autoHide: boolean) => {
+    setChrome(true);
+    window.clearTimeout(idle.current);
+    if (autoHide)
+      idle.current = window.setTimeout(() => setChrome(false), CHROME_IDLE_MS);
+  };
   const step = (delta: number) => {
     const next = index + delta;
     if (next >= 0 && next < files.length) onIndex(next);
   };
-  const scale = zoom ?? 1;
-  const zoomBy = (factor: number) =>
-    setZoom(Math.min(8, Math.max(0.1, scale * factor)));
+  const pdfScale = pdfZoom?.id === entry.id ? pdfZoom.zoom : 1;
+  const imageScale = gestures.transform.scale;
+  const zoomLabel =
+    kind === "image"
+      ? imageScale > 1.01
+        ? `${Math.round(imageScale * 100)}%`
+        : "Fit"
+      : pdfScale === 1
+        ? "Fit"
+        : `${Math.round(pdfScale * 100)}%`;
+  const zoomBy = (factor: number) => {
+    if (kind === "image") gestures.zoomBy(factor);
+    else
+      setPdfZoom({
+        id: entry.id,
+        zoom: Math.min(4, Math.max(0.5, pdfScale * factor)),
+      });
+  };
+  const fit = () => {
+    if (kind === "image") gestures.reset();
+    else setPdfZoom(undefined);
+  };
+  const zoomable = kind === "image" || kind === "pdf";
+  const pageText =
+    kind === "pdf" && page?.id === entry.id && page.of > 0
+      ? `Page ${page.at} / ${page.of}`
+      : null;
+  const hidden = !chrome && !menu && !details;
   return (
     <DialogPrimitive.Root
       open
@@ -75,90 +126,241 @@ export function Viewer({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="drive-viewer-overlay" />
+        <DialogPrimitive.Overlay
+          className="dv-overlay"
+          style={{ opacity: gestures.fade }}
+        />
         <DialogPrimitive.Content
-          className="drive-viewer"
+          className="dv"
+          data-chrome={hidden ? "hidden" : "shown"}
+          data-kind={kind}
           aria-describedby={undefined}
+          onPointerMove={(event) => {
+            if (event.pointerType === "mouse") showChrome(true);
+          }}
           onKeyDown={(event) => {
+            showChrome(false);
             if (event.key === "ArrowLeft") step(-1);
             else if (event.key === "ArrowRight") step(1);
             else if (zoomable && (event.key === "+" || event.key === "="))
               zoomBy(1.25);
             else if (zoomable && event.key === "-") zoomBy(0.8);
-            else if (zoomable && event.key === "0") setZoom(null);
-            else return;
+            else if (zoomable && event.key === "0") fit();
+            else if (event.key === "Escape" && (menu || details)) {
+              setMenu(false);
+              setDetails(false);
+            } else return;
             event.preventDefault();
+            event.stopPropagation();
           }}
         >
-          <header className="drive-viewer-bar">
-            <DialogPrimitive.Title className="drive-viewer-title">
-              {entry.name}
-            </DialogPrimitive.Title>
-            <span className="drive-viewer-meta">
-              {formatBytes(entry.size)}
-              {files.length > 1 && ` · ${index + 1} of ${files.length}`}
-            </span>
-            <div className="drive-viewer-tools">
+          <header className="dv-bar dv-top" style={{ opacity: gestures.fade }}>
+            <DialogPrimitive.Close asChild>
+              <button
+                type="button"
+                className="dv-icon"
+                aria-label="Close preview"
+              >
+                <Icon name="back" size={22} />
+              </button>
+            </DialogPrimitive.Close>
+            <div className="dv-heading">
+              <DialogPrimitive.Title className="dv-title">
+                {entry.name}
+              </DialogPrimitive.Title>
+              <span className="dv-meta">
+                {formatBytes(entry.size)}
+                {files.length > 1 && ` · ${index + 1} of ${files.length}`}
+              </span>
+            </div>
+            <div className="dv-tools">
               {zoomable && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="small"
+                <div className="dv-zoom">
+                  <button
+                    type="button"
+                    className="dv-icon"
                     aria-label="Zoom out"
                     onClick={() => zoomBy(0.8)}
                   >
                     <Icon name="minus" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    className="drive-viewer-zoom"
+                  </button>
+                  <button
+                    type="button"
+                    className="dv-icon dv-zoom-level"
                     aria-label="Fit to screen"
-                    onClick={() => setZoom(null)}
+                    onClick={fit}
                   >
-                    {zoom === null ? "Fit" : `${Math.round(zoom * 100)}%`}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="small"
+                    {zoomLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="dv-icon"
                     aria-label="Zoom in"
                     onClick={() => zoomBy(1.25)}
                   >
                     <Icon name="plus" />
-                  </Button>
-                </>
+                  </button>
+                </div>
               )}
-              <Button
-                variant="ghost"
-                size="small"
+              {onShare && (
+                <button
+                  type="button"
+                  className="dv-icon"
+                  aria-label="Share"
+                  onClick={() => onShare(entry)}
+                >
+                  <Icon name="contacts" />
+                </button>
+              )}
+              <button
+                type="button"
+                className="dv-icon"
                 aria-label="Download"
+                disabled={entry.state !== "ready"}
                 onClick={() => onDownload(entry)}
               >
                 <Icon name="download" />
-              </Button>
-              <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="small" aria-label="Close preview">
-                  <Icon name="close" />
-                </Button>
-              </DialogPrimitive.Close>
+              </button>
+              <button
+                type="button"
+                className="dv-icon"
+                aria-label="More actions"
+                aria-expanded={menu}
+                aria-haspopup="menu"
+                onClick={() => setMenu((open) => !open)}
+              >
+                <Icon name="more" />
+              </button>
+              {menu && (
+                <div className="dv-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false);
+                      setDetails(true);
+                    }}
+                  >
+                    Details
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={entry.state !== "ready"}
+                    onClick={() => {
+                      setMenu(false);
+                      onDownload(entry);
+                    }}
+                  >
+                    Download
+                  </button>
+                  {onShare && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        onShare(entry);
+                      }}
+                    >
+                      Share
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </header>
-          <div className="drive-viewer-stage">
-            {kind === "image" && (
-              <ImageView key={entry.id} entry={entry} zoom={zoom} />
-            )}
-            {kind === "pdf" && (
-              <PdfView key={entry.id} entry={entry} zoom={scale} />
-            )}
-            {kind === "text" && <TextView key={entry.id} entry={entry} />}
-            {kind === "none" && (
-              <NoPreview entry={entry} onDownload={() => onDownload(entry)} />
-            )}
+          <div
+            className={`dv-stage dv-kind-${kind}`}
+            ref={gestureStageRef}
+            onPointerDown={gestureHandlers.onPointerDown}
+            onPointerMove={gestureHandlers.onPointerMove}
+            onPointerUp={gestureHandlers.onPointerUp}
+            onPointerCancel={gestureHandlers.onPointerCancel}
+            onWheel={gestureHandlers.onWheel}
+          >
+            <div className="dv-track" style={gestures.trackStyle}>
+              {[-1, 0, 1].map((offset) => {
+                const slide = files[index + offset];
+                if (!slide) return null;
+                const slideKind = viewerKind(slide);
+                const current = offset === 0;
+                return (
+                  <div
+                    key={slide.id}
+                    className="dv-slide"
+                    style={{
+                      transform: `translateX(calc(${offset * 100}% + ${offset * 24}px))`,
+                    }}
+                    aria-hidden={!current}
+                    inert={!current}
+                  >
+                    {slideKind === "image" ? (
+                      <ImageView
+                        entry={slide}
+                        transform={current ? gestures.transform : undefined}
+                        imageRef={current ? gestureContentRef : undefined}
+                        settling={gestures.settling}
+                      />
+                    ) : !current ? (
+                      <div className="dv-card dv-ghost">
+                        <Icon name="draft" size={40} />
+                        <strong>{slide.name}</strong>
+                      </div>
+                    ) : slideKind === "pdf" ? (
+                      <PdfView entry={slide} zoom={pdfScale} onPage={onPage} />
+                    ) : slideKind === "text" ? (
+                      <TextView entry={slide} />
+                    ) : slideKind === "video" || slideKind === "audio" ? (
+                      <MediaView
+                        entry={slide}
+                        kind={slideKind}
+                        onDownload={() => onDownload(slide)}
+                      />
+                    ) : (
+                      <NoPreview
+                        entry={slide}
+                        onDownload={() => onDownload(slide)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
+          <footer
+            className="dv-bar dv-bottom"
+            style={{ opacity: gestures.fade }}
+          >
+            {pageText && (
+              <span className="dv-pill" aria-live="polite">
+                {pageText}
+              </span>
+            )}
+            {details && (
+              <dl className="dv-details">
+                <dt>Name</dt>
+                <dd>{entry.name}</dd>
+                <dt>Size</dt>
+                <dd>{formatBytes(entry.size)}</dd>
+                <dt>Type</dt>
+                <dd>{entry.contentType ?? "Unknown"}</dd>
+                <dt>Added</dt>
+                <dd>{new Date(entry.createdAt).toLocaleString()}</dd>
+                <button
+                  type="button"
+                  className="dv-details-close"
+                  onClick={() => setDetails(false)}
+                >
+                  Close details
+                </button>
+              </dl>
+            )}
+          </footer>
           {index > 0 && (
             <button
               type="button"
-              className="drive-viewer-nav previous"
+              className="dv-nav previous"
               aria-label="Previous file"
               onClick={() => step(-1)}
             >
@@ -168,7 +370,7 @@ export function Viewer({
           {index < files.length - 1 && (
             <button
               type="button"
-              className="drive-viewer-nav next"
+              className="dv-nav next"
               aria-label="Next file"
               onClick={() => step(1)}
             >
@@ -179,228 +381,4 @@ export function Viewer({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
-}
-
-function ImageView({
-  entry,
-  zoom,
-}: {
-  entry: DriveEntry;
-  zoom: number | null;
-}) {
-  const [state, setState] = React.useState<"loading" | "ready" | "failed">(
-    "loading",
-  );
-  const [natural, setNatural] = React.useState({ width: 0, height: 0 });
-  if (state === "failed")
-    return <p className="drive-viewer-message">This image could not load.</p>;
-  return (
-    <>
-      {state === "loading" && <Spinner />}
-      <img
-        className={`drive-viewer-image${zoom === null ? " fit" : ""}`}
-        src={driveTransport.preview(entry.id)}
-        alt={entry.name}
-        draggable={false}
-        style={
-          zoom === null || natural.width === 0
-            ? undefined
-            : { width: natural.width * zoom, height: natural.height * zoom }
-        }
-        hidden={state === "loading"}
-        onLoad={(event) => {
-          setNatural({
-            width: event.currentTarget.naturalWidth,
-            height: event.currentTarget.naturalHeight,
-          });
-          setState("ready");
-        }}
-        onError={() => setState("failed")}
-      />
-    </>
-  );
-}
-
-async function loadPdf(url: string): Promise<PDFDocumentLoadingTask> {
-  const [pdfjs, worker] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  // The app's script policy has no wasm-unsafe-eval; decoders fall back to JS.
-  return pdfjs.getDocument({ url, useWasm: false, enableXfa: false });
-}
-
-function PdfView({ entry, zoom }: { entry: DriveEntry; zoom: number }) {
-  const [doc, setDoc] = React.useState<PDFDocumentProxy | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  const [width, setWidth] = React.useState(0);
-  const frame = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    let task: PDFDocumentLoadingTask | null = null;
-    let cancelled = false;
-    loadPdf(driveTransport.preview(entry.id))
-      .then(async (loading) => {
-        task = loading;
-        if (cancelled) return loading.destroy();
-        setDoc(await loading.promise);
-        return undefined;
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-      void task?.destroy();
-    };
-  }, [entry.id]);
-  React.useEffect(() => {
-    const element = frame.current;
-    if (!element) return undefined;
-    const observer = new ResizeObserver(([size]) =>
-      setWidth(Math.min(size?.contentRect.width ?? 0, 960)),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div className="drive-viewer-pdf" ref={frame}>
-      {failed ? (
-        <p className="drive-viewer-message">This PDF could not be displayed.</p>
-      ) : doc === null || width === 0 ? (
-        <Spinner />
-      ) : (
-        Array.from({ length: doc.numPages }, (_, page) => (
-          <PdfPage
-            key={page}
-            doc={doc}
-            number={page + 1}
-            width={width * zoom}
-          />
-        ))
-      )}
-    </div>
-  );
-}
-
-// Pages render once they come near the screen, so long documents open fast.
-function PdfPage({
-  doc,
-  number,
-  width,
-}: {
-  doc: PDFDocumentProxy;
-  number: number;
-  width: number;
-}) {
-  const canvas = React.useRef<HTMLCanvasElement>(null);
-  const [ratio, setRatio] = React.useState(Math.SQRT2);
-  const [near, setNear] = React.useState(false);
-  React.useEffect(() => {
-    const element = canvas.current;
-    if (!element) return undefined;
-    const observer = new IntersectionObserver(
-      ([visible]) => {
-        if (visible?.isIntersecting) setNear(true);
-      },
-      { rootMargin: "800px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  React.useEffect(() => {
-    if (!near) return undefined;
-    let task: { cancel: () => void } | null = null;
-    let cancelled = false;
-    void doc.getPage(number).then((page) => {
-      const base = page.getViewport({ scale: 1 });
-      if (cancelled) return null;
-      setRatio(base.height / base.width);
-      // Browsers refuse very large canvases; deep zoom stays within ~16 MP.
-      const scale = Math.min(
-        (width / base.width) * (window.devicePixelRatio || 1),
-        Math.sqrt(16_000_000 / (base.width * base.height)),
-      );
-      const viewport = page.getViewport({ scale });
-      const element = canvas.current;
-      if (!element) return null;
-      element.width = Math.floor(viewport.width);
-      element.height = Math.floor(viewport.height);
-      const render = page.render({ canvas: element, viewport });
-      task = render;
-      return render.promise.catch(() => null);
-    });
-    return () => {
-      cancelled = true;
-      task?.cancel();
-    };
-  }, [doc, number, width, near]);
-  return (
-    <canvas
-      ref={canvas}
-      className="drive-viewer-page"
-      aria-label={`Page ${number}`}
-      style={{ width, height: width * ratio }}
-    />
-  );
-}
-
-function TextView({ entry }: { entry: DriveEntry }) {
-  const [text, setText] = React.useState<string | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  React.useEffect(() => {
-    let cancelled = false;
-    driveTransport.text(entry.id).then(
-      (value) => {
-        if (!cancelled) setText(value);
-        return null;
-      },
-      () => {
-        if (!cancelled) setFailed(true);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [entry.id]);
-  if (failed || text?.includes("\u0000"))
-    return <p className="drive-viewer-message">This file is not plain text.</p>;
-  if (text === null) return <Spinner />;
-  return (
-    <div className="drive-viewer-text">
-      {entry.size > TEXT_LIMIT && (
-        <p className="drive-viewer-note">
-          Showing the first {formatBytes(TEXT_LIMIT)}. Download the file to see
-          all of it.
-        </p>
-      )}
-      <pre>{text}</pre>
-    </div>
-  );
-}
-
-function NoPreview({
-  entry,
-  onDownload,
-}: {
-  entry: DriveEntry;
-  onDownload: () => void;
-}) {
-  return (
-    <div className="drive-viewer-card">
-      <Icon name="draft" size={40} />
-      <strong>{entry.name}</strong>
-      <span>
-        {formatBytes(entry.size)}
-        {entry.state === "ready" ? " · No preview for this file type" : ""}
-      </span>
-      <Button onClick={onDownload} disabled={entry.state !== "ready"}>
-        <Icon name="download" /> Download
-      </Button>
-    </div>
-  );
-}
-
-function Spinner() {
-  return <output className="drive-viewer-spinner" aria-label="Loading" />;
 }

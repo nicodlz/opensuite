@@ -2031,6 +2031,11 @@ export function DrivePage() {
           onDownload={(target) => {
             void download(target, setNotice);
           }}
+          onShare={(target) => {
+            if (target.state !== "ready") return;
+            setViewing(null);
+            showModal("share");
+          }}
         />
       )}
     </Menu.Root>
