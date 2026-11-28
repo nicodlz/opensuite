@@ -35,7 +35,7 @@ function ConversationHeader({
         ))}
         {allOpen !== undefined && (
           <button type="button" className="link-button" onClick={onToggleAll}>
-            {allOpen ? "Collapse all" : "Expand all"}
+            {allOpen ? "Tout réduire" : "Tout développer"}
           </button>
         )}
       </div>
@@ -51,15 +51,17 @@ function ReplyActions({
   onReply: (message: Message, mode: "reply" | "all" | "forward") => void;
 }) {
   return (
-    <div className="reply-actions">
+    <div className="reply-actions om-reply-bar">
       <Button variant="secondary" onClick={() => onReply(message, "reply")}>
-        <Icon name="reply" size={16} /> Reply
+        <Icon name="reply" size={18} /> Répondre
       </Button>
-      <Button variant="secondary" onClick={() => onReply(message, "all")}>
-        <Icon name="replyAll" size={16} /> Reply all
-      </Button>
+      {message.to.length + message.cc.length > 1 && (
+        <Button variant="secondary" onClick={() => onReply(message, "all")}>
+          <Icon name="replyAll" size={18} /> Répondre à tous
+        </Button>
+      )}
       <Button variant="secondary" onClick={() => onReply(message, "forward")}>
-        <Icon name="forward" size={16} /> Forward
+        <Icon name="forward" size={18} /> Transférer
       </Button>
     </div>
   );
@@ -107,32 +109,70 @@ export function Conversation({
     }
   }, [focusMessageId]);
   const allOpen = open.size === messages.length;
+  // Like Gmail: the first message, a fold for the closed middle, the rest.
+  const [unfolded, setUnfolded] = useState(false);
+  const [closedLast, setClosedLast] = useState(false);
+  const lastOpenIndex = messages.findLastIndex(
+    (message, index) => index < messages.length - 1 && open.has(message.id),
+  );
+  const foldEnd = Math.max(lastOpenIndex, messages.length - 2);
+  const folded =
+    !unfolded && messages.length > 4
+      ? messages.slice(1, foldEnd).filter((message) => !open.has(message.id))
+      : [];
+  const foldedIds = new Set(folded.map((message) => message.id));
+  const firstFolded = folded[0]?.id;
+  function toggle(id: string) {
+    const next = new Set(open);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setOpen(next);
+  }
   return (
     <div className="reading-scroll">
       <ConversationHeader
-        subject={messages[0]?.subject || "(No subject)"}
+        subject={messages[0]?.subject || "(Sans objet)"}
         folder={folder}
         mailboxes={mailboxes}
         labels={labels}
         allOpen={messages.length > 1 ? allOpen : undefined}
-        onToggleAll={() =>
+        onToggleAll={() => {
+          setUnfolded(true);
+          setClosedLast(false);
           setOpen(
             allOpen
               ? new Set(last ? [last.id] : [])
               : new Set(messages.map((message) => message.id)),
-          )
-        }
+          );
+        }}
       />
       <div className="message-stack" ref={messageStack}>
-        {messages.map((message) => (
-          <MessageView
-            key={message.id}
-            message={message}
-            aliases={aliasesByMessage[message.id] ?? []}
-            expanded={open.has(message.id) || message.id === last?.id}
-            onToggle={() => setOpen(new Set([...open, message.id]))}
-          />
-        ))}
+        {messages.map((message) =>
+          message.id === firstFolded ? (
+            <button
+              key="fold"
+              type="button"
+              className="om-fold"
+              onClick={() => setUnfolded(true)}
+            >
+              <span className="om-fold-count">{folded.length}</span>
+              messages plus anciens
+            </button>
+          ) : foldedIds.has(message.id) ? null : (
+            <MessageView
+              key={message.id}
+              message={message}
+              aliases={aliasesByMessage[message.id] ?? []}
+              expanded={
+                message.id === last?.id ? !closedLast : open.has(message.id)
+              }
+              onToggle={() => {
+                if (message.id === last?.id) setClosedLast(!closedLast);
+                else toggle(message.id);
+              }}
+            />
+          ),
+        )}
       </div>
       {last && <ReplyActions message={last} onReply={onReply} />}
     </div>

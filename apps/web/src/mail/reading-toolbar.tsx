@@ -55,10 +55,10 @@ function MoveMenu({
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <ToolButton icon="move" label="Move to folder" />
+        <ToolButton icon="move" label="Déplacer vers" />
       </DropdownTrigger>
       <DropdownContent>
-        <div className="menu-label">Move to</div>
+        <div className="menu-label">Déplacer vers</div>
         {targets.map((item) => (
           <DropdownItem
             key={item.id}
@@ -95,10 +95,10 @@ function LabelMenu({
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <ToolButton icon="label" label="Labels" />
+        <ToolButton icon="label" label="Libellés" />
       </DropdownTrigger>
       <DropdownContent>
-        <div className="menu-label">Labels</div>
+        <div className="menu-label">Libellés</div>
         {custom.map((item) => (
           <DropdownItem
             key={item.id}
@@ -124,19 +124,19 @@ function Pager({ position, onStep }: { position: Position; onStep: Step }) {
   return (
     <div className="toolbar-group toolbar-pager">
       <span>
-        {position.index + 1} of {position.total}
+        {position.index + 1} sur {position.total}
       </span>
       <ToolButton
         icon="chevronLeft"
-        label="Newer conversation"
-        title="Newer (K)"
+        label="Conversation plus récente"
+        title="Plus récente (K)"
         disabled={position.index <= 0}
         onClick={() => onStep("previous")}
       />
       <ToolButton
         icon="chevronRight"
-        label="Older conversation"
-        title="Older (J)"
+        label="Conversation plus ancienne"
+        title="Plus ancienne (J)"
         disabled={position.index >= position.total - 1}
         onClick={() => onStep("next")}
       />
@@ -157,28 +157,28 @@ function MoreMenu({
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <ToolButton icon="more" label="More actions" className="reading-more" />
+        <ToolButton icon="more" label="Plus d’actions" className="reading-more" />
       </DropdownTrigger>
       <DropdownContent>
         <DropdownItem
           className="menu-item"
           onSelect={() => onAction({ type: "read", value: false })}
         >
-          Mark unread
+          Marquer comme non lu
         </DropdownItem>
         <DropdownItem
           className="menu-item"
           disabled={position.index <= 0}
           onSelect={() => onStep("previous")}
         >
-          Newer conversation
+          Conversation plus récente
         </DropdownItem>
         <DropdownItem
           className="menu-item"
           disabled={position.index >= position.total - 1}
           onSelect={() => onStep("next")}
         >
-          Older conversation
+          Conversation plus ancienne
         </DropdownItem>
       </DropdownContent>
     </DropdownMenu>
@@ -214,22 +214,22 @@ export function ReadingToolbar({
     <div className="reading-toolbar">
       <ToolButton
         icon="back"
-        label="Back"
-        title="Back to the list (U)"
+        label="Retour"
+        title="Retour à la liste (U)"
         className="mobile-back"
         onClick={onBack}
       />
       <div className="toolbar-group">
         <ToolButton
           icon="archive"
-          label="Archive"
-          title="Archive (E)"
+          label="Archiver"
+          title="Archiver (E)"
           onClick={() => onAction({ type: "archive" })}
         />
         <ToolButton
           icon="trash"
-          label={inTrash ? "Delete permanently" : "Delete"}
-          title={inTrash ? "Delete permanently" : "Delete (#)"}
+          label={inTrash ? "Supprimer définitivement" : "Supprimer"}
+          title={inTrash ? "Supprimer définitivement" : "Supprimer (#)"}
           onClick={() => onAction({ type: inTrash ? "delete" : "trash" })}
         />
         <MoveMenu folder={folder} mailboxes={mailboxes} onAction={onAction} />
@@ -238,15 +238,15 @@ export function ReadingToolbar({
       <div className="toolbar-group">
         <ToolButton
           icon="unread"
-          label="Mark unread"
-          title="Mark unread (Shift+U)"
+          label="Marquer comme non lu"
+          title="Marquer comme non lu (Maj+U)"
           className="reading-wide"
           onClick={() => onAction({ type: "read", value: false })}
         />
         <ToolButton
           icon="star"
-          label={starred ? "Remove star" : "Add star"}
-          title="Star (S)"
+          label={starred ? "Retirer le suivi" : "Suivre"}
+          title="Suivre (S)"
           className={starred ? "starred" : ""}
           filled={starred}
           aria-pressed={starred}

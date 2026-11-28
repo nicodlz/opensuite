@@ -9,31 +9,11 @@ import { accountId, mailClient } from "./client.ts";
 import { InvitationCard } from "./invitation-card.tsx";
 import { mayHaveInvitation } from "./invitation-model.ts";
 import { formatDate, formatFullDate, initials } from "./model.ts";
+import { AttachmentChips } from "./message-attachments.tsx";
 import { ReadingToolbar } from "./reading-toolbar.tsx";
+import { useSwipe } from "./swipe.ts";
 import { sanitizeEmail } from "./sanitize.ts";
 
-async function download(blobId: string, name: string) {
-  try {
-    const { url } = await mailClient.download({ accountId, blobId });
-    const response = await fetch(url);
-    if (response.status === 401) expireSession();
-    if (!response.ok) throw new Error("Download failed");
-    const objectUrl = URL.createObjectURL(
-      new Blob([await response.blob()], { type: "application/octet-stream" }),
-    );
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = name;
-    link.rel = "noopener noreferrer";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-    return true;
-  } catch {
-    return false;
-  }
-}
 function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -41,13 +21,50 @@ function escapeHtml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
-const recipientNames = (message: Message) =>
-  [...message.to, ...message.cc]
-    .map((address) => address.name ?? address.email)
-    .join(", ");
-function formatSize(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const name = (address: Message["from"]) =>
+  address.name ?? address.email;
+const list = (items: Message["from"][]) =>
+  items.map(name).join(", ");
+
+/** "à moi, Léa" under the sender, which opens the full addressing. */
+function Addressing({ message }: { message: Message }) {
+  const [open, setOpen] = useState(false);
+  const short = list([...message.to, ...message.cc]) || "destinataires non divulgués";
+  return (
+    <div className="om-addressing">
+      <button
+        type="button"
+        className="om-addressing-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>à {short}</span>
+        <Icon name="chevronDown" size={14} />
+      </button>
+      {open && (
+        <dl className="om-addressing-details">
+          <dt>De</dt>
+          <dd>
+            {name(message.from)} &lt;{message.from.email}&gt;
+          </dd>
+          {message.to.length > 0 && (
+            <>
+              <dt>À</dt>
+              <dd>{message.to.map((item) => `${name(item)} <${item.email}>`).join(", ")}</dd>
+            </>
+          )}
+          {message.cc.length > 0 && (
+            <>
+              <dt>Cc</dt>
+              <dd>{message.cc.map((item) => `${name(item)} <${item.email}>`).join(", ")}</dd>
+            </>
+          )}
+          <dt>Date</dt>
+          <dd>{formatFullDate(message.sentAt)}</dd>
+        </dl>
+      )}
+    </div>
+  );
 }
 
 /** Loads inline CID images once per message, as same-origin blob URLs. */
@@ -159,7 +176,6 @@ function MessageView({
   onToggle: () => void;
 }) {
   const [images, setImages] = useState(false);
-  const [attachmentError, setAttachmentError] = useState(false);
   const inlineImages = useInlineImages(message);
   const sender = message.from.name ?? message.from.email;
   const sanitized = useMemo(
@@ -186,102 +202,87 @@ function MessageView({
         <span className="message-avatar" aria-hidden="true">
           {initials(sender)}
         </span>
-        <strong>{sender}</strong>
-        <span className="message-snippet">
-          {message.textBody.slice(0, 160)}
+        <span className="om-collapsed-text">
+          <strong>{sender}</strong>
+          <span className="message-snippet">
+            {message.textBody.slice(0, 160)}
+          </span>
         </span>
+        {message.attachments.some((part) => !part.cid) && (
+          <Icon name="paperclip" size={14} />
+        )}
         <time dateTime={message.sentAt}>{formatDate(message.sentAt)}</time>
       </button>
     );
-  const recipients = recipientNames(message);
   return (
-    <article className="message" data-message-id={message.id}>
-      <div className="message-header">
+    <article className="message om-message" data-message-id={message.id}>
+      <div className="message-header om-message-header">
         <span className="message-avatar" aria-hidden="true">
           {initials(sender)}
         </span>
         <div className="message-meta">
-          <p>
-            <strong>{sender}</strong>{" "}
-            <span className="message-address">
-              &lt;{message.from.email}&gt;
-            </span>
+          <p className="om-sender">
+            <strong>{sender}</strong>
+            <time dateTime={message.sentAt} title={formatFullDate(message.sentAt)}>
+              {formatDate(message.sentAt)}
+            </time>
           </p>
-          <p className="message-recipients">To {recipients || "—"}</p>
+          <Addressing message={message} />
           {aliases.map((alias) => (
             <p
               className="message-alias"
               key={alias.id}
-              title="Matched from message headers; the actual envelope recipient may be different."
+              title="Déduit des en-têtes ; le destinataire réel peut différer."
             >
-              Matched recipient alias: {alias.address} (
-              {alias.enabled ? aliasState(alias) : "Disabled"})
+              Alias destinataire : {alias.address} (
+              {alias.enabled ? aliasState(alias) : "Désactivé"})
             </p>
           ))}
-          {aliases.length > 0 && (
-            <p className="message-recipients">
-              Matched from message headers; the actual recipient may differ.
-            </p>
-          )}
         </div>
-        <time dateTime={message.sentAt} title={formatFullDate(message.sentAt)}>
-          {formatFullDate(message.sentAt)}
-        </time>
+        <button
+          type="button"
+          className="om-collapse"
+          aria-label="Réduire le message"
+          onClick={onToggle}
+        >
+          <Icon name="minus" size={16} />
+        </button>
       </div>
       {mayHaveInvitation(message) && <InvitationCard message={message} />}
       {sanitized.blockedImages && (
         <div className="image-notice">
           <Icon name="settings" size={16} />
-          <span>Remote images are blocked for your privacy.</span>
+          <span>Images distantes bloquées pour votre confidentialité.</span>
           <button type="button" onClick={() => setImages(true)}>
-            Load images
+            Afficher les images
           </button>
         </div>
       )}
       <MessageFrame
-        title={`Message from ${sender}`}
+        title={`Message de ${sender}`}
         srcDoc={sanitized.srcDoc}
       />
-      {attachmentError && (
-        <p role="alert" className="message-error">
-          Could not download the attachment. Please try again.
-        </p>
-      )}
-      {message.attachments.length > 0 && (
-        <ul className="attachment-list" aria-label="Attachments">
-          {message.attachments.map((attachment) => (
-            <li key={attachment.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  void download(attachment.blobId, attachment.name).then(
-                    (success) => setAttachmentError(!success),
-                  );
-                }}
-              >
-                <span className="attachment-icon" aria-hidden="true">
-                  <Icon name="download" size={16} />
-                </span>
-                <span className="attachment-name">{attachment.name}</span>
-                <small>{formatSize(attachment.size)}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AttachmentChips parts={message.attachments} />
     </article>
   );
 }
 
-/** The open conversation's actions above its content (`children`). */
+/**
+ * The open conversation's actions above its content (`children`). On touch
+ * screens, swiping sideways moves between conversations and a swipe from
+ * the left edge goes back to the list.
+ */
 export function ReadingPane({
   children,
   ...toolbar
 }: React.ComponentProps<typeof ReadingToolbar> & { children: ReactNode }) {
+  const swipe = useSwipe({ onBack: toolbar.onBack, onStep: toolbar.onStep });
   return (
     <>
       <ReadingToolbar {...toolbar} />
-      {children}
+      <div className="om-swipe" {...swipe}>
+        {children}
+      </div>
     </>
   );
 }
