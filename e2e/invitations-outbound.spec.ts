@@ -53,7 +53,7 @@ const guestRow = (editor: Locator, email: string) =>
   editor.locator(".cal-guest", { hasText: email });
 
 async function addGuests(editor: Locator, text: string) {
-  const field = editor.getByLabel("Add guests");
+  const field = editor.getByLabel("Ajouter des invités");
   await field.fill(text);
   await field.press("Enter");
   await expect(field).toHaveValue("");
@@ -88,14 +88,14 @@ test("an organizer invites guests and follows their answers", async ({
 }) => {
   await open(page);
   const editor = await draft(page, "Launch review", [sam, ana]);
-  await editor.getByLabel("Add guests").fill(lena);
-  await editor.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(editor.getByRole("list", { name: "Guest list" })).toContainText(
-    lena,
-  );
-  await editor.getByRole("button", { name: `Remove ${lena}` }).click();
+  await editor.getByLabel("Ajouter des invités").fill(lena);
+  await editor.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(
+    editor.getByRole("list", { name: "Liste des invités" }),
+  ).toContainText(lena);
+  await editor.getByRole("button", { name: `Retirer ${lena}` }).click();
   await expect(guestRow(editor, lena)).toHaveCount(0);
-  const from = editor.getByLabel("Send invitations from");
+  const from = editor.getByLabel("Envoyer les invitations depuis");
   await expect(from.locator("option")).toHaveText([
     "you@example.test",
     "team@esuno.net",
@@ -104,34 +104,36 @@ test("an organizer invites guests and follows their answers", async ({
   await expect(editor.getByLabel("Reminder")).toBeDisabled();
   await editor.getByRole("button", { name: "Save" }).click();
 
-  const review = page.getByRole("dialog", { name: "Send invitations?" });
-  await expect(review).toContainText("“Launch review”");
+  const review = page.getByRole("dialog", {
+    name: "Envoyer les invitations ?",
+  });
+  await expect(review).toContainText("« Launch review »");
   await expect(review).toContainText(
-    "Messages are sent from team@esuno.net to 2 guests. Esuno hands them to your mail server and can't confirm that they arrive.",
+    "Les messages sont envoyés depuis team@esuno.net à 2 invités. Esuno les transmet à votre serveur de messagerie et ne peut pas confirmer qu’ils arrivent.",
   );
   await expect(review.locator("dt")).toHaveText(["Invitation (2)"]);
   await expect(review.locator("dd li")).toHaveText([sam, ana]);
   await axe(page);
-  await send(page, "Send invitations?", "Send invitations");
+  await send(page, "Envoyer les invitations ?", "Envoyer les invitations");
   await expect(notice(page)).toHaveText(
-    "Invitations handed to your mail server for 2 guests. Delivery isn't confirmed.",
+    "Invitations transmises à votre serveur de messagerie pour 2 invités. La remise n’est pas confirmée.",
   );
   await expect(editor).toBeHidden();
   await expect(chip(page, "Launch review")).toBeFocused();
 
   const edit = await editEvent(page, "Launch review");
-  await expect(edit).toContainText("Organizer: team@esuno.net");
-  await expect(guestRow(edit, sam)).toContainText("Awaiting reply");
-  await expect(guestRow(edit, ana)).toContainText("Awaiting reply");
+  await expect(edit).toContainText("Organisateur : team@esuno.net");
+  await expect(guestRow(edit, sam)).toContainText("En attente");
+  await expect(guestRow(edit, ana)).toContainText("En attente");
   await expect(edit.getByLabel("Reminder")).toBeDisabled();
   await expect(edit.getByLabel("Calendar")).toBeDisabled();
   // The synthetic guests answer one minute after their invitation.
   await page.clock.setFixedTime(later(2));
-  await edit.getByRole("button", { name: "Refresh answers" }).click();
-  await expect(guestRow(edit, sam)).toContainText("Accepted");
-  await expect(guestRow(edit, ana)).toContainText("Declined");
+  await edit.getByRole("button", { name: "Actualiser les réponses" }).click();
+  await expect(guestRow(edit, sam)).toContainText("Accepté");
+  await expect(guestRow(edit, ana)).toContainText("Refusé");
   await expect(edit.locator(".cal-guests-summary")).toHaveText(
-    "Accepted: 1, Declined: 1",
+    "Accepté : 1, Refusé : 1",
   );
   await axe(page);
 });
@@ -196,9 +198,9 @@ async function backToCalendar(page: Page) {
 async function invite(page: Page, title: string, guests: string[]) {
   const editor = await draft(page, title, guests);
   await editor.getByRole("button", { name: "Save" }).click();
-  await send(page, "Send invitations?", "Send invitations");
+  await send(page, "Envoyer les invitations ?", "Envoyer les invitations");
   await expect(notice(page)).toHaveText(
-    /^Invitations handed to your mail server/,
+    /^Invitations transmises à votre serveur de messagerie/,
   );
 }
 const setFlag = (page: Page, name: string, value: string | null) =>
@@ -216,12 +218,12 @@ test("invitations are iTIP requests from the chosen address", async ({
   await open(page);
   const editor = await draft(page, "Budget check", [sam]);
   await editor
-    .getByLabel("Send invitations from")
+    .getByLabel("Envoyer les invitations depuis")
     .selectOption("team@esuno.net");
   await editor.getByRole("button", { name: "Save" }).click();
-  await send(page, "Send invitations?", "Send invitations");
+  await send(page, "Envoyer les invitations ?", "Envoyer les invitations");
   await expect(notice(page)).toHaveText(
-    "Invitations handed to your mail server for 1 guest. Delivery isn't confirmed.",
+    "Invitations transmises à votre serveur de messagerie pour 1 invité. La remise n’est pas confirmée.",
   );
   await expect(await sent(page)).toHaveText(["Calendar invitation"]);
   const calendar = (await sentCalendars(page, "Calendar invitation")).get(sam);
@@ -242,30 +244,30 @@ test("updates reach kept guests, removed ones get a cancellation", async ({
   const editor = await draft(page, "Weekly sync", [sam, ana, lena]);
   await editor.getByLabel("Repeat").selectOption("weekly");
   await editor.getByRole("button", { name: "Save" }).click();
-  await send(page, "Send invitations?", "Send invitations");
-  await expect(notice(page)).toHaveText(/for 3 guests/);
+  await send(page, "Envoyer les invitations ?", "Envoyer les invitations");
+  await expect(notice(page)).toHaveText(/pour 3 invités/);
 
   await page.clock.setFixedTime(later(2));
   let edit = await editEvent(page, "Weekly sync");
-  await expect(guestRow(edit, sam)).toContainText("Accepted");
+  await expect(guestRow(edit, sam)).toContainText("Accepté");
   // Sam declined a single occurrence of the series.
   await expect(guestRow(edit, sam)).toContainText(
-    /Declined on Thu, 5 Nov, 14:00/,
+    /Refusé le jeu\. 5 nov\., 14:00/,
   );
-  await expect(guestRow(edit, lena)).toContainText("Tentative");
+  await expect(guestRow(edit, lena)).toContainText("Peut-être");
   await edit.getByLabel("Title").fill("Weekly team sync");
-  await edit.getByRole("button", { name: `Remove ${ana}` }).click();
-  await expect(edit).toContainText(`Removed, will get a cancellation: ${ana}`);
+  await edit.getByRole("button", { name: `Retirer ${ana}` }).click();
+  await expect(edit).toContainText(`Retiré, recevra une annulation : ${ana}`);
   await addGuests(edit, "kim@example.test");
-  await expect(guestRow(edit, "kim@example.test")).toContainText(
-    "Will be invited",
-  );
+  await expect(guestRow(edit, "kim@example.test")).toContainText("À inviter");
   await edit.getByRole("button", { name: "Save" }).click();
-  const review = page.getByRole("dialog", { name: "Send updates?" });
+  const review = page.getByRole("dialog", {
+    name: "Envoyer les mises à jour ?",
+  });
   await expect(review.locator("dt")).toHaveText([
     "Invitation (1)",
-    "Updated invitation (2)",
-    "Cancellation (1)",
+    "Invitation mise à jour (2)",
+    "Annulation (1)",
   ]);
   await expect(review.locator("dd li")).toHaveText([
     "kim@example.test",
@@ -273,11 +275,13 @@ test("updates reach kept guests, removed ones get a cancellation", async ({
     lena,
     ana,
   ]);
-  await expect(review).toContainText("Changes apply to every occurrence.");
-  await expect(review).not.toContainText("answer again");
-  await send(page, "Send updates?", "Save and send");
+  await expect(review).toContainText(
+    "Les modifications s’appliquent à toutes les occurrences.",
+  );
+  await expect(review).not.toContainText("répondre à nouveau");
+  await send(page, "Envoyer les mises à jour ?", "Enregistrer et envoyer");
   await expect(notice(page)).toHaveText(
-    "Updates handed to your mail server for 4 guests. Delivery isn't confirmed.",
+    "Mises à jour transmises à votre serveur de messagerie pour 4 invités. La remise n’est pas confirmée.",
   );
   // Every occurrence keeps the series; answers survive a new title.
   await expect(chip(page, "Weekly team sync")).toBeVisible();
@@ -285,7 +289,7 @@ test("updates reach kept guests, removed ones get a cancellation", async ({
   await expect(chip(page, "Weekly team sync")).toBeVisible();
   await page.getByRole("button", { name: "Previous week" }).click();
   edit = await editEvent(page, "Weekly team sync");
-  await expect(guestRow(edit, sam)).toContainText("Accepted");
+  await expect(guestRow(edit, sam)).toContainText("Accepté");
   await expect(guestRow(edit, ana)).toHaveCount(0);
 
   // A new time asks everyone to answer again.
@@ -293,12 +297,12 @@ test("updates reach kept guests, removed ones get a cancellation", async ({
   await edit.getByLabel("End time").fill("17:00");
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(review).toContainText(
-    "The time or repetition changed, so guests are asked to answer again.",
+    "L’horaire ou la répétition a changé : les invités devront répondre à nouveau.",
   );
-  await send(page, "Send updates?", "Save and send");
-  await expect(notice(page)).toHaveText(/^Updates handed/);
+  await send(page, "Envoyer les mises à jour ?", "Enregistrer et envoyer");
+  await expect(notice(page)).toHaveText(/^Mises à jour transmises/);
   edit = await editEvent(page, "Weekly team sync");
-  await expect(guestRow(edit, sam)).toContainText("Awaiting reply");
+  await expect(guestRow(edit, sam)).toContainText("En attente");
   await page.keyboard.press("Escape");
 
   const cancellations = await sentCalendars(page, "Calendar cancellation");
@@ -324,10 +328,12 @@ test("moving an event with guests is confirmed and sent as an update", async ({
   await page.mouse.move(box.x + 20, box.y + 34, { steps: 4 });
   await page.mouse.move(box.x + 20, box.y + 58, { steps: 4 });
   await page.mouse.up();
-  const review = page.getByRole("dialog", { name: "Send updates?" });
+  const review = page.getByRole("dialog", {
+    name: "Envoyer les mises à jour ?",
+  });
   await expect(review.locator("dd li")).toHaveText([sam]);
-  await expect(review).toContainText("asked to answer again");
-  await review.getByRole("button", { name: "Back" }).click();
+  await expect(review).toContainText("répondre à nouveau");
+  await review.getByRole("button", { name: "Retour" }).click();
   // Without confirmation nothing moved and nothing was sent.
   await expect(chip(page, "Studio visit")).toHaveAccessibleName(/14:00/);
   await expect(await sent(page)).toHaveText(["Calendar invitation"]);
@@ -344,18 +350,20 @@ test("cancelling an event notifies every guest, then removes it", async ({
     .getByRole("button", { name: "Delete event" })
     .click();
   const review = page.getByRole("dialog", {
-    name: "Cancel event for everyone?",
+    name: "Annuler l’événement pour tout le monde ?",
   });
   await expect(review).toContainText(
-    "A cancellation goes to 2 guests. The event is then removed from your calendar. This can't be undone.",
+    "Une annulation est envoyée à 2 invités. L’événement est ensuite retiré de votre agenda. Cette action est irréversible.",
   );
   await expect(review.locator("dd li")).toHaveText([sam, ana]);
   await axe(page);
   await review
-    .getByRole("button", { name: "Cancel event and notify guests" })
+    .getByRole("button", {
+      name: "Annuler l’événement et prévenir les invités",
+    })
     .click();
   await expect(notice(page)).toHaveText(
-    "Cancellations handed to your mail server for 2 guests. Delivery isn't confirmed.",
+    "Annulations transmises à votre serveur de messagerie pour 2 invités. La remise n’est pas confirmée.",
   );
   await expect(chip(page, "Offsite")).toHaveCount(0);
   const subjects = await sent(page);
@@ -369,9 +377,13 @@ async function refused(page: Page, flag: string, text: string) {
   await setFlag(page, "organizer-fixture-outcome", flag);
   const editor = await draft(page, `Refused ${flag}`, [sam]);
   await editor.getByRole("button", { name: "Save" }).click();
-  const review = await send(page, "Send invitations?", "Send invitations");
+  const review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
+  );
   await expect(review.getByRole("alert")).toHaveText(text);
-  await review.getByRole("button", { name: "Back" }).click();
+  await review.getByRole("button", { name: "Retour" }).click();
   await expect(editor.getByLabel("Title")).toHaveValue(`Refused ${flag}`);
   await editor.getByRole("button", { name: "Cancel" }).click();
 }
@@ -384,15 +396,19 @@ test("refused, failed and uncertain sends stay explicit", async ({ page }) => {
     "pat@bounce.example.test",
   ]);
   await editor.getByRole("button", { name: "Save" }).click();
-  let review = await send(page, "Send invitations?", "Send invitations");
+  let review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
+  );
   const failure = review.getByRole("alert");
   await expect(failure.locator("p")).toHaveText(
-    "Invitations handed to your mail server for 1 guest. Delivery isn't confirmed.",
+    "Invitations transmises à votre serveur de messagerie pour 1 invité. La remise n’est pas confirmée.",
   );
   await expect(failure.locator("li")).toHaveText(
-    "Not sent to pat@bounce.example.test: the mail server refused the message.",
+    "Non envoyé à pat@bounce.example.test : le serveur de messagerie a refusé le message.",
   );
-  const close = review.getByRole("button", { name: "Close", exact: true });
+  const close = review.getByRole("button", { name: "Fermer", exact: true });
   await expect(close).toBeFocused();
   await close.click();
   await expect(chip(page, "Partner call")).toBeVisible();
@@ -401,54 +417,68 @@ test("refused, failed and uncertain sends stay explicit", async ({ page }) => {
   await setFlag(page, "organizer-fixture-outcome", "uncertain");
   editor = await draft(page, "Retry check", [lena]);
   await editor.getByRole("button", { name: "Save" }).click();
-  review = await send(page, "Send invitations?", "Send invitations");
+  review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
+  );
   await expect(review.getByRole("status")).toHaveText(
-    "Esuno couldn't confirm whether the messages were sent. Trying again is safe: each guest gets this change at most once.",
+    "Esuno n’a pas pu confirmer l’envoi des messages. Vous pouvez réessayer sans risque : chaque invité reçoit cette modification au plus une fois.",
   );
   await setFlag(page, "organizer-fixture-outcome", null);
-  await review.getByRole("button", { name: "Try again" }).click();
+  await review.getByRole("button", { name: "Réessayer" }).click();
   await expect(notice(page)).toHaveText(
-    "Invitations handed to your mail server for 1 guest. Delivery isn't confirmed.",
+    "Invitations transmises à votre serveur de messagerie pour 1 invité. La remise n’est pas confirmée.",
   );
 
   // A send the service has not finished is checked by its operation.
   await setFlag(page, "organizer-fixture-outcome", "pending");
   editor = await draft(page, "Pending check", [ana]);
   await editor.getByRole("button", { name: "Save" }).click();
-  review = await send(page, "Send invitations?", "Send invitations");
+  review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
+  );
   await expect(review.getByRole("status")).toHaveText(
-    "The event is saved, but sending isn't finished yet. Check the status again in a moment.",
+    "L’événement est enregistré, mais l’envoi n’est pas encore terminé. Vérifiez à nouveau l’état dans un instant.",
   );
   await expect(editor).toBeHidden();
   await setFlag(page, "organizer-fixture-outcome", null);
-  await review.getByRole("button", { name: "Check status" }).click();
-  await expect(notice(page)).toHaveText(/^Invitations handed .* for 1 guest/);
+  await review.getByRole("button", { name: "Vérifier l’état" }).click();
+  await expect(notice(page)).toHaveText(
+    /^Invitations transmises .* pour 1 invité/,
+  );
 
   // Refusals send nothing and return to the editor.
   await refused(
     page,
     "forbidden",
-    "You can't send from this address or change this calendar. Nothing was sent.",
+    "Vous ne pouvez pas envoyer depuis cette adresse ni modifier cet agenda. Rien n’a été envoyé.",
   );
   await refused(
     page,
     "conflict",
-    "The event changed elsewhere, or an earlier change is still being sent. Nothing was sent. Close this and open the event again.",
+    "L’événement a été modifié ailleurs, ou une modification précédente est encore en cours d’envoi. Rien n’a été envoyé. Fermez cette fenêtre et rouvrez l’événement.",
   );
   await setFlag(page, "organizer-fixture-outcome", null);
 
   // An address removed after it was chosen is refused by the service.
   editor = await draft(page, "Revoked sender", [sam]);
   await editor
-    .getByLabel("Send invitations from")
+    .getByLabel("Envoyer les invitations depuis")
     .selectOption("team@esuno.net");
   await setFlag(page, "address-fixture-items", "[]");
   await editor.getByRole("button", { name: "Save" }).click();
-  review = await send(page, "Send invitations?", "Send invitations");
-  await expect(review.getByRole("alert")).toContainText(
-    "You can't send from this address",
+  review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
   );
-  await review.getByRole("button", { name: "Back" }).click();
+  await expect(review.getByRole("alert")).toContainText(
+    "Vous ne pouvez pas envoyer depuis cette adresse",
+  );
+  await review.getByRole("button", { name: "Retour" }).click();
   await editor.getByRole("button", { name: "Cancel" }).click();
 
   const subjects = await sent(page);
@@ -467,27 +497,31 @@ test("an earlier send is checked again from the event's guest list", async ({
     "pat@bounce.example.test",
   ]);
   await editor.getByRole("button", { name: "Save" }).click();
-  const review = await send(page, "Send invitations?", "Send invitations");
+  const review = await send(
+    page,
+    "Envoyer les invitations ?",
+    "Envoyer les invitations",
+  );
   await expect(review.getByRole("status")).toContainText(
-    "sending isn't finished yet",
+    "l’envoi n’est pas encore terminé",
   );
   await setFlag(page, "organizer-fixture-outcome", null);
-  await review.getByRole("button", { name: "Close", exact: true }).click();
+  await review.getByRole("button", { name: "Fermer", exact: true }).click();
   const edit = await editEvent(page, "Supplier sync");
   await expect(edit).toContainText(
-    "An earlier change is still being sent to the guests.",
+    "Une modification précédente est encore en cours d’envoi aux invités.",
   );
   await expect(edit.getByRole("button", { name: "Save" })).toBeDisabled();
-  await edit.getByRole("button", { name: "Check status" }).click();
+  await edit.getByRole("button", { name: "Vérifier l’état" }).click();
   const found = edit.getByRole("alert");
   await expect(found.locator("p")).toHaveText(
-    "The earlier change was sent, except to these guests:",
+    "La modification précédente a été envoyée, sauf à ces invités :",
   );
   await expect(found.locator("li")).toHaveText(
-    "Not sent to pat@bounce.example.test: the mail server refused the message.",
+    "Non envoyé à pat@bounce.example.test : le serveur de messagerie a refusé le message.",
   );
   await expect(edit.getByRole("button", { name: "Save" })).toBeEnabled();
-  await expect(guestRow(edit, sam)).toContainText("Awaiting reply");
+  await expect(guestRow(edit, sam)).toContainText("En attente");
 });
 
 test("unreadable guest lists block saving until they load", async ({
@@ -498,22 +532,22 @@ test("unreadable guest lists block saving until they load", async ({
   await setFlag(page, "organizer-fixture-status", "unavailable");
   const edit = await editEvent(page, "Board prep");
   await expect(edit.getByRole("alert")).toContainText(
-    "This event's guests couldn't be loaded, so it can't be saved yet.",
+    "Impossible de charger les invités de cet événement : il ne peut pas encore être enregistré.",
   );
   await expect(edit.getByRole("button", { name: "Save" })).toBeDisabled();
   await expect(edit.locator(".cal-editor-block")).toHaveText(
-    "Guests couldn't be loaded.",
+    "Impossible de charger les invités.",
   );
   // Ctrl + Enter does not save either: the change would lose the guests.
   await edit.getByLabel("Title").fill("Board prep moved");
   await edit.getByLabel("Title").press("Control+Enter");
   await expect(edit).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Send updates?" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("dialog", { name: "Envoyer les mises à jour ?" }),
+  ).toHaveCount(0);
   await setFlag(page, "organizer-fixture-status", null);
-  await edit.getByRole("button", { name: "Retry" }).click();
-  await expect(guestRow(edit, sam)).toContainText("Awaiting reply");
+  await edit.getByRole("button", { name: "Réessayer" }).click();
+  await expect(guestRow(edit, sam)).toContainText("En attente");
   await expect(edit.getByRole("button", { name: "Save" })).toBeEnabled();
 });
 
@@ -525,18 +559,20 @@ test("answers from unverified senders are listed but not counted", async ({
   await invite(page, "Vendor demo", [eve]);
   await page.clock.setFixedTime(later(2));
   const edit = await editEvent(page, "Vendor demo");
-  await expect(guestRow(edit, eve)).toContainText("Awaiting reply");
+  await expect(guestRow(edit, eve)).toContainText("En attente");
   await edit.getByRole("button", { name: "Cancel" }).click();
   // The list of unverified answers is read again every minute.
   const banner = page.locator(".cal-banner-info");
   await expect(banner).toContainText(
-    "1 guest answer couldn't be verified and isn't counted.",
+    "1 réponse d’invité n’a pas pu être vérifiée et n’est pas comptée.",
     { timeout: 90_000 },
   );
-  await banner.getByRole("button", { name: "Review" }).click();
-  const review = page.getByRole("dialog", { name: "Unverified guest answers" });
+  await banner.getByRole("button", { name: "Consulter" }).click();
+  const review = page.getByRole("dialog", {
+    name: "Réponses d’invités non vérifiées",
+  });
   await expect(review.locator(".cal-replies li")).toHaveText(
-    `${eve} answered Accepted to “Vendor demo”. Not counted: Esuno couldn't confirm who sent it.`,
+    `${eve} a répondu « Accepté » à « Vendor demo ». Non comptée : Esuno n’a pas pu confirmer qui l’a envoyée.`,
   );
   await axe(page);
 });
@@ -547,15 +583,15 @@ test("plain events stay plain and existing ones cannot gain guests", async ({
   await open(page);
   const edit = await editEvent(page, "Lunch with Sam");
   await expect(edit).toContainText(
-    "Guests are invited when an event is created. To invite people, create a new event with them.",
+    "Les invités ne peuvent être ajoutés qu’à la création d’un événement. Pour inviter des personnes, créez un nouvel événement avec elles.",
   );
-  await expect(edit.getByLabel("Add guests")).toHaveCount(0);
+  await expect(edit.getByLabel("Ajouter des invités")).toHaveCount(0);
   await edit.getByLabel("Title").fill("Lunch with Sam and Ana");
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(notice(page)).toHaveText("Event saved");
-  await expect(page.getByRole("dialog", { name: "Send updates?" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("dialog", { name: "Envoyer les mises à jour ?" }),
+  ).toHaveCount(0);
 });
 
 test("signing out drops the previous session's guests and addresses", async ({
@@ -564,7 +600,7 @@ test("signing out drops the previous session's guests and addresses", async ({
   await open(page);
   await invite(page, "Private review", [sam]);
   const edit = await editEvent(page, "Private review");
-  await expect(guestRow(edit, sam)).toContainText("Awaiting reply");
+  await expect(guestRow(edit, sam)).toContainText("En attente");
   await edit.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -582,18 +618,19 @@ test("signing out drops the previous session's guests and addresses", async ({
   await backToCalendar(page);
   // A failed check is reported, never shown as "no unverified answers".
   const banner = page.locator(".cal-banner", {
-    hasText: "Calendar couldn't check for unverified guest answers.",
+    hasText:
+      "Agenda n’a pas pu rechercher les réponses d’invités non vérifiées.",
   });
-  await expect(banner.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Réessayer" })).toBeVisible();
   const again = await editEvent(page, "Private review");
   await expect(again.getByRole("alert")).toContainText(
-    "This event's guests couldn't be loaded",
+    "Impossible de charger les invités de cet événement",
   );
   await expect(guestRow(again, sam)).toHaveCount(0);
   await again.getByRole("button", { name: "Cancel" }).click();
   const fresh = await draft(page, "Next session", [ana]);
   await expect(
-    fresh.getByLabel("Send invitations from").locator("option"),
+    fresh.getByLabel("Envoyer les invitations depuis").locator("option"),
   ).toHaveText(["you@example.test"]);
 });
 
@@ -603,31 +640,33 @@ test("guests are managed from the keyboard", async ({ page }) => {
   const editor = editorOf(page, "New event");
   await expect(editor.getByLabel("Title")).toBeFocused();
   await page.keyboard.type("Keyboard review");
-  await editor.getByLabel("Add guests").focus();
+  await editor.getByLabel("Ajouter des invités").focus();
   await page.keyboard.type(`${sam}; ${ana}`);
   await page.keyboard.press("Enter");
   // Enter adds guests; it does not submit the form.
   await expect(
-    editor.getByRole("list", { name: "Guest list" }).locator("li"),
+    editor.getByRole("list", { name: "Liste des invités" }).locator("li"),
   ).toHaveCount(2);
   await page.keyboard.type("not-an-address");
   await page.keyboard.press("Enter");
   await expect(editor.getByRole("alert")).toHaveText(
-    "“not-an-address” isn't a valid email address.",
+    "« not-an-address » n’est pas une adresse e-mail valide.",
   );
   await page.keyboard.press("Control+a");
   await page.keyboard.type("you@example.test");
   await page.keyboard.press("Enter");
   await expect(editor.getByRole("alert")).toHaveText(
-    "You're the organizer, not a guest.",
+    "Vous êtes l’organisateur, pas un invité.",
   );
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Delete");
-  await editor.getByRole("button", { name: `Remove ${ana}` }).focus();
+  await editor.getByRole("button", { name: `Retirer ${ana}` }).focus();
   await page.keyboard.press("Enter");
   await expect(guestRow(editor, ana)).toHaveCount(0);
   await page.keyboard.press("Control+Enter");
-  const review = page.getByRole("dialog", { name: "Send invitations?" });
+  const review = page.getByRole("dialog", {
+    name: "Envoyer les invitations ?",
+  });
   await expect(review.locator("dd li")).toHaveText([sam]);
   await page.keyboard.press("Escape");
   await expect(review).toBeHidden();
@@ -636,10 +675,12 @@ test("guests are managed from the keyboard", async ({ page }) => {
   await page.keyboard.press("Control+Enter");
   // The confirmation starts on its action, so Enter sends.
   await expect(
-    review.getByRole("button", { name: "Send invitations" }),
+    review.getByRole("button", { name: "Envoyer les invitations" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(notice(page)).toHaveText(/^Invitations handed .* for 1 guest/);
+  await expect(notice(page)).toHaveText(
+    /^Invitations transmises .* pour 1 invité/,
+  );
 });
 
 test.describe("on a phone", () => {
@@ -658,7 +699,7 @@ test.describe("on a phone", () => {
       editor,
       `${sam}, a-very-long-guest-address@partner.example.test`,
     );
-    const remove = editor.getByRole("button", { name: `Remove ${sam}` });
+    const remove = editor.getByRole("button", { name: `Retirer ${sam}` });
     const box = await remove.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(
@@ -668,13 +709,17 @@ test.describe("on a phone", () => {
     ).toBe(true);
     await axe(page);
     await editor.getByRole("button", { name: "Save" }).click();
-    const review = page.getByRole("dialog", { name: "Send invitations?" });
-    const action = review.getByRole("button", { name: "Send invitations" });
+    const review = page.getByRole("dialog", {
+      name: "Envoyer les invitations ?",
+    });
+    const action = review.getByRole("button", {
+      name: "Envoyer les invitations",
+    });
     await expect(action).toBeInViewport();
     await axe(page);
     await action.click();
     await expect(notice(page)).toHaveText(
-      /^Invitations handed .* for 2 guests/,
+      /^Invitations transmises .* pour 2 invités/,
     );
   });
 });

@@ -1,17 +1,19 @@
 import * as React from "react";
-import { Dialog, DialogContent } from "../ui/dialog.tsx";
+import { Sheet } from "./sheet.tsx";
 
 const shortcuts: [string, string][] = [
-  ["T", "Go to today"],
-  ["D / W / M / A", "Day, week, month or agenda view"],
-  ["J or N", "Next period"],
-  ["K or P", "Previous period"],
-  ["C", "Create an event"],
-  ["/", "Search events"],
-  ["Enter", "In search, list matches from nearby months"],
-  ["Esc", "Close a popover or cancel a drag"],
-  ["F8", "Go to the latest notification, such as Undo"],
-  ["?", "Show keyboard shortcuts"],
+  ["T", "Aller à aujourd’hui"],
+  ["D / W / M / A", "Jour, semaine, mois ou planning"],
+  ["J ou N", "Période suivante"],
+  ["K ou P", "Période précédente"],
+  ["C", "Créer un événement"],
+  ["E", "Modifier l’événement ouvert"],
+  ["Suppr", "Supprimer l’événement ouvert"],
+  ["/", "Rechercher des événements"],
+  ["Entrée", "Dans la recherche, chercher dans les mois voisins"],
+  ["Échap", "Fermer une fenêtre ou annuler un glisser"],
+  ["F8", "Aller à la dernière notification, comme Annuler"],
+  ["?", "Afficher les raccourcis clavier"],
 ];
 
 /** The Calendar keyboard shortcuts, as `?` shows them. */
@@ -23,30 +25,30 @@ export function ShortcutsDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="Keyboard shortcuts"
-        description="Shortcuts work when you are not typing in a field."
-      >
-        <dl className="cal-shortcuts">
-          {shortcuts.map(([keys, label]) => (
-            <div key={keys}>
-              <dt>
-                {keys
-                  .split(" ")
-                  .map((part) =>
-                    ["/", "or"].includes(part) && keys !== "/" ? (
-                      <span key={part}> {part} </span>
-                    ) : (
-                      <kbd key={part}>{part}</kbd>
-                    ),
-                  )}
-              </dt>
-              <dd>{label}</dd>
-            </div>
-          ))}
-        </dl>
-      </DialogContent>
-    </Dialog>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Raccourcis clavier"
+      description="Les raccourcis fonctionnent hors des champs de saisie."
+    >
+      <dl className="cal-shortcuts">
+        {shortcuts.map(([keys, label]) => (
+          <div key={keys}>
+            <dt>
+              {keys
+                .split(" ")
+                .map((part) =>
+                  ["/", "ou"].includes(part) && keys !== "/" ? (
+                    <span key={part}> {part} </span>
+                  ) : (
+                    <kbd key={part}>{part}</kbd>
+                  ),
+                )}
+            </dt>
+            <dd>{label}</dd>
+          </div>
+        ))}
+      </dl>
+    </Sheet>
   );
 }

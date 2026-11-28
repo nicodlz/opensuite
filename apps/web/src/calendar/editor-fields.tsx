@@ -11,7 +11,9 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { recurrenceLabels, shiftFormStart, type EventForm } from "./model.ts";
+import { shiftFormStart, type EventForm } from "./form.ts";
+import { recurrenceLabels } from "./format.ts";
+import { localZone, zoneChoices, zoneName } from "./zones.ts";
 
 export type Update = (change: Partial<EventForm>) => void;
 type SetForm = Dispatch<SetStateAction<EventForm>>;
@@ -74,7 +76,7 @@ function AllDayToggle({ form, update }: { form: EventForm; update: Update }) {
           });
         }}
       />
-      All day
+      Toute la journée
     </label>
   );
 }
@@ -83,7 +85,7 @@ function StartFields({ form, setForm }: { form: EventForm; setForm: SetForm }) {
   return (
     <div className="cal-editor-pair">
       <label className="field">
-        <span className="field-label">Start date</span>
+        <span className="field-label">Date de début</span>
         <input
           type="date"
           className="field-input"
@@ -98,7 +100,7 @@ function StartFields({ form, setForm }: { form: EventForm; setForm: SetForm }) {
       </label>
       {!form.allDay && (
         <label className="field">
-          <span className="field-label">Start time</span>
+          <span className="field-label">Heure de début</span>
           <input
             type="time"
             className="field-input"
@@ -134,7 +136,7 @@ function EndFields({
     <>
       <div className="cal-editor-pair">
         <label className="field">
-          <span className="field-label">End date</span>
+          <span className="field-label">Date de fin</span>
           <input
             type="date"
             className="field-input"
@@ -147,7 +149,7 @@ function EndFields({
         </label>
         {!form.allDay && (
           <label className="field">
-            <span className="field-label">End time</span>
+            <span className="field-label">Heure de fin</span>
             <input
               type="time"
               className="field-input"
@@ -183,7 +185,7 @@ export function ReminderField({
 }) {
   return (
     <label className="field">
-      <span className="field-label">Reminder</span>
+      <span className="field-label">Rappel</span>
       <select
         className="field-input"
         value={locked ? "none" : value}
@@ -193,19 +195,19 @@ export function ReminderField({
           if (parsed.success) onChange(parsed.data);
         }}
       >
-        <option value="none">None</option>
-        <option value="at-time">At time of event</option>
-        <option value="5m">5 minutes before</option>
-        <option value="10m">10 minutes before</option>
-        <option value="15m">15 minutes before</option>
-        <option value="30m">30 minutes before</option>
-        <option value="1h">1 hour before</option>
-        <option value="1d">1 day before</option>
-        {custom && <option value="custom">Custom reminders</option>}
+        <option value="none">Aucun</option>
+        <option value="at-time">À l’heure de l’événement</option>
+        <option value="5m">5 minutes avant</option>
+        <option value="10m">10 minutes avant</option>
+        <option value="15m">15 minutes avant</option>
+        <option value="30m">30 minutes avant</option>
+        <option value="1h">1 heure avant</option>
+        <option value="1d">1 jour avant</option>
+        {custom && <option value="custom">Rappels personnalisés</option>}
       </select>
       {locked && (
         <span className="field-description">
-          {"Events with guests can't have reminders yet."}
+          Les événements avec des invités n’ont pas encore de rappel.
         </span>
       )}
     </label>
@@ -221,7 +223,7 @@ export function RepeatField({
 }) {
   return (
     <label className="field">
-      <span className="field-label">Repeat</span>
+      <span className="field-label">Répétition</span>
       <select
         className="field-input"
         value={form.recurrence}
@@ -256,10 +258,41 @@ export function WhenFields({
     <>
       <AllDayToggle form={form} update={update} />
       <fieldset className="cal-editor-when">
-        <legend className="visually-hidden">Date and time</legend>
+        <legend className="visually-hidden">Date et heure</legend>
         <StartFields form={form} setForm={setForm} />
         <EndFields form={form} update={update} error={error} />
       </fieldset>
     </>
+  );
+}
+
+/** The zone the start and end times are written in. */
+export function ZoneField({
+  form,
+  update,
+}: {
+  form: EventForm;
+  update: Update;
+}) {
+  if (form.allDay) return null;
+  return (
+    <label className="field">
+      <span className="field-label">Fuseau horaire</span>
+      <select
+        className="field-input"
+        value={form.timeZone}
+        onChange={(event) => update({ timeZone: event.target.value })}
+      >
+        {zoneChoices(form.timeZone).map((zone) => (
+          <option key={zone} value={zone}>
+            {/* Offsets cost a formatter each: only for the likely choices. */}
+            {zone === form.timeZone || zone === localZone
+              ? zoneName(zone)
+              : zone.replaceAll("_", " ")}
+            {zone === localZone ? " · cet appareil" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

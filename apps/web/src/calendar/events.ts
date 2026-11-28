@@ -1,7 +1,8 @@
 import type { CalendarEvent } from "@opensuite/contracts";
 import { ORPCError } from "@orpc/client";
 import { accountId, calendarClient } from "./client.ts";
-import { formatEventRange, recurrenceLabels, type DateRange } from "./model.ts";
+import { formatEventRange, recurrenceLabels } from "./format.ts";
+import type { DateRange } from "./model.ts";
 
 const baseKey = ["calendar", accountId];
 /** Every loaded range shares this prefix, so changes update all of them. */
@@ -34,12 +35,12 @@ export function isUnavailable(error: unknown) {
 
 export function loadError(error: unknown) {
   if (isUnavailable(error))
-    return "Calendar is unavailable. Try again in a moment.";
-  return "Your calendar could not be loaded.";
+    return "Agenda est indisponible pour le moment. Réessayez dans un instant.";
+  return "Votre agenda n’a pas pu être chargé.";
 }
 
 export function titleOf(event: { title: string }) {
-  return event.title.trim() || "(No title)";
+  return event.title.trim() || "(Sans titre)";
 }
 
 /** Accessible name of an event button: title, time, repetition, place, calendar. */

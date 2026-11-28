@@ -1,0 +1,474 @@
+/* The shell around Agenda takes the calendar's black and white. Scoped with
+   :has() so other products keep their own look after Agenda was opened. */
+.shell:has(.cal-page) {
+  background: var(--cal-bg);
+  color: var(--cal-fg);
+  font-family: var(--cal-font);
+}
+.shell:has(.cal-page) .shell-topbar {
+  background: var(--cal-bg);
+  color: var(--cal-fg);
+  border-bottom: 1px solid var(--cal-line);
+}
+.shell:has(.cal-page) .shell-sidebar {
+  background: var(--cal-bg);
+  color: var(--cal-fg);
+  border-right: 1px solid var(--cal-line);
+}
+.shell:has(.cal-page) :is(.shell-topbar, .shell-sidebar) :focus-visible {
+  outline: 2px solid var(--cal-focus);
+  outline-offset: 2px;
+}
+.shell:has(.cal-page) .shell-product-name {
+  font-family: var(--cal-display);
+}
+.shell:has(.cal-page) .shell-primary.button {
+  width: auto;
+  min-height: 52px;
+  padding: 0 22px 0 16px;
+  border-radius: 999px;
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+  box-shadow: var(--cal-shadow);
+  font-size: 15px;
+  transition:
+    transform 160ms var(--cal-ease),
+    box-shadow 160ms var(--cal-ease);
+}
+.shell:has(.cal-page) .shell-primary.button:hover {
+  background: var(--cal-inverse);
+  transform: translateY(-1px);
+}
+.shell:has(.cal-page) .shell-primary kbd {
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.6;
+}
+.shell:has(.cal-page) .shell-nav-heading {
+  color: var(--cal-muted);
+}
+.shell:has(.cal-page) .shell-nav-heading button:hover,
+.shell:has(.cal-page) .shell-icon-button:hover,
+.shell:has(.cal-page) .shell-actions .button-ghost:hover,
+.shell:has(.cal-page) .shell-menu-button:hover {
+  background: var(--cal-hover);
+}
+.shell:has(.cal-page) .shell-actions .button-ghost,
+.shell:has(.cal-page) .shell-drawer-close {
+  color: var(--cal-fg);
+}
+.shell:has(.cal-page) .shell-avatar-button .avatar {
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+}
+.shell:has(.cal-page) .shell-searchbox {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--cal-sunken);
+  color: var(--cal-muted);
+}
+.shell:has(.cal-page) .shell-searchbox:focus-within {
+  border-color: var(--cal-fg);
+  background: var(--cal-bg);
+}
+.shell:has(.cal-page) .shell-searchbox input,
+.shell:has(.cal-page) .shell-searchbox:focus-within input {
+  color: var(--cal-fg);
+}
+.shell:has(.cal-page) .shell-searchbox input::placeholder {
+  color: var(--cal-muted);
+}
+.shell:has(.cal-page) .shell-searchbox button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.shell:has(.cal-page) .shell-mobile-products {
+  border-top-color: var(--cal-line);
+}
+.shell:has(.cal-page) .shell-mobile-products a {
+  color: var(--cal-muted);
+}
+.shell:has(.cal-page) .shell-mobile-products a[aria-current="page"] {
+  background: var(--cal-hover);
+  color: var(--cal-fg);
+}
+/* Inside the Esuno apps the shell is the app: no product switching. */
+:root[data-esuno-app]
+  .shell:has(.cal-page)
+  :is(.shell-rail, .shell-mobile-products, .skip-link, .notification-prompt) {
+  display: none;
+}
+:root[data-esuno-app] .shell:has(.cal-page) {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+#calendar-search::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* Page */
+.cal-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cal-bg);
+  color: var(--cal-fg);
+}
+.cal-main:focus {
+  outline: none;
+}
+.cal-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.cal-page button {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+}
+.cal-page :focus-visible,
+.cal-popover :focus-visible,
+.cal-dialog :focus-visible {
+  outline: 2px solid var(--cal-focus);
+  outline-offset: 2px;
+}
+.cal-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Toolbar: Today, arrows, period, views (as in desktop calendars). */
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 10px 20px;
+}
+.cal-today {
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--cal-line-strong);
+  border-radius: 999px;
+  background: var(--cal-bg);
+  font-weight: 700;
+  transition: background 120ms ease;
+}
+.cal-today:hover {
+  background: var(--cal-hover);
+}
+.cal-nav {
+  display: flex;
+  gap: 2px;
+}
+.cal-icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  transition: background 120ms ease;
+}
+.cal-icon-button:hover {
+  background: var(--cal-hover);
+}
+.cal-icon-button:active {
+  background: var(--cal-press);
+}
+.cal-title {
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  font-family: var(--cal-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-title::first-letter {
+  text-transform: uppercase;
+}
+.cal-sync {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--cal-line-strong);
+  border-top-color: var(--cal-fg);
+  border-radius: 999px;
+  animation: cal-spin 800ms linear infinite;
+}
+@keyframes cal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cal-views {
+  display: flex;
+  margin: 0 0 0 auto;
+  padding: 3px;
+  border: 1px solid var(--cal-line-strong);
+  border-radius: 999px;
+  min-inline-size: 0;
+}
+.cal-views button {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cal-muted);
+  font-weight: 600;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+.cal-views button:hover {
+  background: var(--cal-hover);
+  color: var(--cal-fg);
+}
+.cal-views button[aria-pressed="true"] {
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+}
+
+/* Notices */
+.cal-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 20px 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--cal-danger);
+  border-radius: var(--cal-radius);
+  color: var(--cal-fg);
+}
+.cal-banner > span {
+  flex: 1 1 16rem;
+}
+.cal-banner-info {
+  border-color: var(--cal-line-strong);
+}
+.cal-page .button-secondary,
+.cal-popover .button-secondary,
+.cal-dialog .button-secondary {
+  border-color: var(--cal-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cal-fg);
+}
+.cal-page .button-secondary:hover:not(:disabled),
+.cal-popover .button-secondary:hover:not(:disabled),
+.cal-dialog .button-secondary:hover:not(:disabled) {
+  background: var(--cal-hover);
+}
+.cal-popover .button-primary,
+.cal-dialog .button-primary,
+.cal-page .button-primary {
+  border-radius: 999px;
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+  padding-inline: 20px;
+}
+.cal-popover .button-primary:hover:not(:disabled),
+.cal-dialog .button-primary:hover:not(:disabled),
+.cal-page .button-primary:hover:not(:disabled) {
+  background: var(--cal-inverse);
+  transform: none;
+  opacity: 0.86;
+}
+.cal-popover .button-ghost,
+.cal-dialog .button-ghost {
+  border-radius: 999px;
+  color: var(--cal-fg);
+}
+.cal-popover .button-ghost:hover,
+.cal-dialog .button-ghost:hover {
+  background: var(--cal-hover);
+}
+.cal-danger.button {
+  background: var(--cal-danger);
+  color: #fff;
+}
+.cal-danger.button:hover:not(:disabled) {
+  background: var(--cal-danger);
+  opacity: 0.88;
+}
+.cal-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cal-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Surface */
+.cal-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0 12px 12px 0;
+  overflow: hidden;
+}
+.cal-surface:focus {
+  outline: none;
+}
+.cal-surface:focus-visible {
+  outline: 2px solid var(--cal-focus);
+  outline-offset: -2px;
+}
+.cal-empty {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+  font-size: 14px;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: cal-rise 220ms var(--cal-ease);
+}
+.cal-empty button {
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  pointer-events: auto;
+}
+@keyframes cal-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.cal-skeleton {
+  position: absolute;
+  left: 4px;
+  right: 8px;
+  top: calc(var(--start) * var(--cal-hour) / 60);
+  height: calc(var(--length) * var(--cal-hour) / 60);
+  border-radius: var(--cal-radius-small);
+  background: var(--cal-hover);
+  animation: cal-pulse 1.2s ease-in-out infinite;
+}
+.cal-skeleton-bar {
+  position: static;
+  display: block;
+  height: 18px;
+  margin: 4px 6px 0;
+}
+@keyframes cal-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Search results replace the grid until the search is cleared. */
+.cal-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 20px 24px;
+}
+.cal-results:focus {
+  outline: none;
+}
+.cal-results-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 14px;
+  background: var(--cal-bg);
+}
+.cal-results-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.cal-results-head h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.cal-results-status {
+  display: block;
+  margin-top: 4px;
+  color: var(--cal-muted);
+}
+.cal-results-month h3 {
+  margin: 18px 0 6px;
+  color: var(--cal-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cal-results-month ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cal-result {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--cal-radius);
+  background: transparent;
+  text-align: left;
+}
+.cal-result:hover {
+  background: var(--cal-hover);
+}
+.cal-result .cal-dot {
+  grid-row: span 2;
+}
+.cal-result-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.cal-result-when {
+  color: var(--cal-muted);
+  font-size: 13px;
+}

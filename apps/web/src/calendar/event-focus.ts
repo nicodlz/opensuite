@@ -37,7 +37,10 @@ function chipsOf(surface: HTMLElement, seriesId: string | undefined) {
   if (seriesId === undefined) return [];
   return [
     ...surface.querySelectorAll<HTMLElement>(".cal-event[data-series]"),
-  ].filter((chip) => chip.dataset["series"] === seriesId);
+  ].filter(
+    // Neighbor periods drawn for swipes are inert.
+    (chip) => chip.dataset["series"] === seriesId && !chip.closest("[inert]"),
+  );
 }
 
 /** Focus that nobody chose: the page, the main area or the calendar itself. */

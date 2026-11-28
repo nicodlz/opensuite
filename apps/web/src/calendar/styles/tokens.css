@@ -1,0 +1,77 @@
+/*
+ * Agenda design tokens: strict black and white (the black and white of X and
+ * Tesla), with calendar colors only on events and their swatches. Every
+ * calendar rule reads these; nothing outside the calendar does.
+ *
+ * Safe areas: the native apps may set --safe-top / --safe-bottom (and
+ * --safe-left / --safe-right) on the root element; browsers fall back to
+ * env(safe-area-inset-*).
+ */
+:root {
+  --cal-bg: #ffffff;
+  --cal-fg: #000000;
+  --cal-muted: #536471;
+  --cal-faint: #8b98a5;
+  --cal-line: #e7e9ea;
+  --cal-line-strong: #cfd9de;
+  --cal-sunken: #f7f9f9;
+  --cal-raised: #ffffff;
+  --cal-hover: rgb(15 20 25 / 0.06);
+  --cal-press: rgb(15 20 25 / 0.12);
+  --cal-inverse: #000000;
+  --cal-on-inverse: #ffffff;
+  --cal-danger: #c4122f;
+  --cal-focus: #000000;
+  --cal-scrim: rgb(0 0 0 / 0.4);
+  --cal-shadow:
+    0 12px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08),
+    0 0 0 1px rgb(0 0 0 / 0.04);
+  --cal-radius: 12px;
+  --cal-radius-small: 6px;
+  --cal-font: var(--font-body);
+  --cal-display: var(--font-display);
+  --cal-safe-top: var(--safe-top, env(safe-area-inset-top, 0px));
+  --cal-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+  --cal-safe-left: var(--safe-left, env(safe-area-inset-left, 0px));
+  --cal-safe-right: var(--safe-right, env(safe-area-inset-right, 0px));
+  --cal-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --cal-bg: #000000;
+    --cal-fg: #e7e9ea;
+    --cal-muted: #8b98a5;
+    --cal-faint: #71767b;
+    --cal-line: #2f3336;
+    --cal-line-strong: #3e4144;
+    --cal-sunken: #0a0a0a;
+    --cal-raised: #16181c;
+    --cal-hover: rgb(231 233 234 / 0.08);
+    --cal-press: rgb(231 233 234 / 0.16);
+    --cal-inverse: #ffffff;
+    --cal-on-inverse: #000000;
+    --cal-danger: #ff7a8a;
+    --cal-focus: #ffffff;
+    --cal-scrim: rgb(91 112 131 / 0.4);
+    --cal-shadow:
+      0 12px 32px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(231 233 234 / 0.12);
+  }
+}
+:root[data-theme="dark"] {
+  --cal-bg: #000000;
+  --cal-fg: #e7e9ea;
+  --cal-muted: #8b98a5;
+  --cal-faint: #71767b;
+  --cal-line: #2f3336;
+  --cal-line-strong: #3e4144;
+  --cal-sunken: #0a0a0a;
+  --cal-raised: #16181c;
+  --cal-hover: rgb(231 233 234 / 0.08);
+  --cal-press: rgb(231 233 234 / 0.16);
+  --cal-inverse: #ffffff;
+  --cal-on-inverse: #000000;
+  --cal-danger: #ff7a8a;
+  --cal-focus: #ffffff;
+  --cal-scrim: rgb(91 112 131 / 0.4);
+  --cal-shadow: 0 12px 32px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(231 233 234 / 0.12);
+}

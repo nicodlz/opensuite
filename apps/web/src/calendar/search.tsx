@@ -19,9 +19,10 @@ import {
   titleOf,
   type Colors,
 } from "./events.ts";
+import { vars } from "./css-vars.ts";
+import { countEvents, formatEventRange, formatMonth } from "./format.ts";
 import {
   eventStart,
-  formatEventRange,
   isPending,
   matchesSearch,
   type CalendarView,
@@ -30,10 +31,6 @@ import {
 
 // Thirteen months stay within the 400 days that one request may cover.
 const monthsAround = 6;
-const monthFormat = new Intl.DateTimeFormat(undefined, {
-  month: "long",
-  year: "numeric",
-});
 
 /** Months around the one shown: six before it and six after it. */
 export function searchRange(anchor: Date): DateRange {
@@ -59,20 +56,15 @@ function nearestPerSeries(events: CalendarEvent[], anchor: Date) {
   return [...chosen.values()].toSorted(byStart);
 }
 
-function countOf(count: number) {
-  if (count === 0) return "No events";
-  return count === 1 ? "1 event" : `${String(count)} events`;
-}
-
 function between(range: DateRange) {
   const last = new Date(range.end.getTime() - 1);
-  return `between ${monthFormat.format(range.start)} and ${monthFormat.format(last)}`;
+  return `entre ${formatMonth(range.start)} et ${formatMonth(last)}`;
 }
 
 function byMonth(events: CalendarEvent[]) {
   const groups = new Map<string, CalendarEvent[]>();
   for (const event of events) {
-    const title = monthFormat.format(eventStart(event));
+    const title = formatMonth(eventStart(event));
     groups.set(title, [...(groups.get(title) ?? []), event]);
   }
   return [...groups];
@@ -129,17 +121,19 @@ export function PeriodEmpty({
     <div className="cal-empty">
       <output>
         {term ? (
-          `No events match “${term}” ${period}.`
+          `Aucun événement ne correspond à « ${term} » ${period}.`
         ) : (
           <>
-            Nothing scheduled {period}. {grid ? "Select a time" : "Use Create"}
-            <span className="cal-key-hint"> or press C</span> to add an event.
+            Rien de prévu {period}.{" "}
+            {grid ? "Sélectionnez un créneau" : "Utilisez Créer"}
+            <span className="cal-key-hint"> ou appuyez sur C</span> pour ajouter
+            un événement.
           </>
         )}
       </output>
       {term && (
         <button type="button" onClick={onSearch}>
-          Search nearby months
+          Chercher dans les mois voisins
         </button>
       )}
     </div>
@@ -171,7 +165,7 @@ function ResultList({
               >
                 <span
                   className="cal-dot"
-                  style={{ background: color.background }}
+                  style={vars({ "--chip": color.background })}
                   aria-hidden="true"
                 />
                 <span className="cal-result-title">{titleOf(event)}</span>
@@ -243,8 +237,8 @@ export function SearchResults({
   const status = results.isError
     ? loadError(results.error)
     : results.isPending
-      ? "Searching…"
-      : `${countOf(matches.length)} ${between(range)}.`;
+      ? "Recherche…"
+      : `${countEvents(matches.length)} ${between(range)}.`;
   return (
     <section
       ref={ref}
@@ -255,7 +249,7 @@ export function SearchResults({
     >
       <div className="cal-results-head">
         <div>
-          <h2 id={headingId}>Results for “{term}”</h2>
+          <h2 id={headingId}>Résultats pour « {term} »</h2>
           <output className="cal-results-status">{status}</output>
         </div>
         {results.isError && (
@@ -264,13 +258,13 @@ export function SearchResults({
             size="small"
             onClick={() => void results.refetch()}
           >
-            Retry
+            Réessayer
           </Button>
         )}
         <button
           type="button"
           className="cal-icon-button"
-          aria-label="Close search results"
+          aria-label="Fermer les résultats de recherche"
           onClick={onClose}
         >
           <Icon name="close" />

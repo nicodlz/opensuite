@@ -2,18 +2,26 @@ import * as React from "react";
 import type { CalendarEvent } from "@opensuite/contracts";
 import { useLayoutEffect, useRef } from "react";
 import { Icon } from "../ui/icons.tsx";
+import { vars } from "./css-vars.ts";
 import { eventLabel, titleOf, type Colors } from "./events.ts";
+import {
+  formatLongDate,
+  formatMonth,
+  formatTime,
+  formatWeekday,
+} from "./format.ts";
+import { Pager } from "./gestures/pager.tsx";
 import {
   addDays,
   dayKey,
   eventEnd,
   eventStart,
-  formatTime,
   isSpanning,
   overlapsRange,
   sameDay,
   startOfDay,
 } from "./model.ts";
+import { periodAt, type Paging, type Periods } from "./view-types.ts";
 
 /** Events on `day`: all-day and multi-day ones first, then by start. */
 export function eventsOn(events: CalendarEvent[], day: Date) {
@@ -42,37 +50,35 @@ export function agendaTime(event: CalendarEvent, day: Date) {
   const end = eventEnd(event);
   const before = start < day;
   const after = end > addDays(day, 1);
-  if (event.allDay || (before && after)) return "All day";
-  if (before) return `Until ${formatTime(end)}`;
-  if (after) return `From ${formatTime(start)}`;
+  if (event.allDay || (before && after)) return "Toute la journée";
+  if (before) return `Jusqu’à ${formatTime(end)}`;
+  if (after) return `À partir de ${formatTime(start)}`;
   return `${formatTime(start)} – ${formatTime(end)}`;
 }
 
-const longDate = (day: Date) =>
-  day.toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+const longDate = (day: Date) => formatLongDate(day);
 
 function AgendaEvent({
   event,
   day,
   colors,
   selected,
+  past,
   onOpen,
 }: {
   event: CalendarEvent;
   day: Date;
   colors: Colors;
   selected: boolean;
+  past: boolean;
   onOpen: (event: CalendarEvent, rect: DOMRect) => void;
 }) {
   const color = colors(event.calendarId);
   return (
     <button
       type="button"
-      className={`cal-event cal-agenda-event ${selected ? "selected" : ""}`}
+      className={`cal-event cal-agenda-event ${selected ? "selected" : ""} ${past ? "past" : ""}`}
+      style={vars({ "--chip": color.background })}
       aria-label={eventLabel(event, color.name)}
       data-series={event.seriesId}
       data-start={event.start}
@@ -80,11 +86,7 @@ function AgendaEvent({
         onOpen(event, click.currentTarget.getBoundingClientRect())
       }
     >
-      <span
-        className="cal-dot"
-        style={{ background: color.background }}
-        aria-hidden="true"
-      />
+      <span className="cal-dot" aria-hidden="true" />
       <span className="cal-agenda-time">{agendaTime(event, day)}</span>
       <span className="cal-event-title">
         {event.recurrence !== "none" && <Icon name="repeat" size={12} />}
@@ -106,6 +108,7 @@ type AgendaProps = {
   loading: boolean;
   onOpen: (event: CalendarEvent, rect: DOMRect) => void;
   onPickDay: (day: Date) => void;
+  month?: string;
 };
 
 function AgendaList({
@@ -117,6 +120,7 @@ function AgendaList({
   loading,
   onOpen,
   onPickDay,
+  month = "",
 }: AgendaProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const groups = agendaDays(events, days);
@@ -129,7 +133,12 @@ function AgendaList({
     if (target) list.scrollTop = target.offsetTop;
   }, [loading]);
   return (
-    <ol ref={listRef} className="cal-agenda" aria-busy={loading}>
+    <ol
+      ref={listRef}
+      className="cal-agenda"
+      aria-busy={loading}
+      aria-label={month ? `Planning de ${month}` : undefined}
+    >
       {loading && (
         <li className="cal-agenda-loading" aria-hidden="true">
           <span />
@@ -147,11 +156,11 @@ function AgendaList({
           <button
             type="button"
             className="cal-agenda-date"
-            aria-label={`${longDate(day)}. Open day view`}
+            aria-label={`${longDate(day)}. Afficher la journée`}
             onClick={() => onPickDay(day)}
           >
             <span className="cal-agenda-weekday">
-              {day.toLocaleDateString(undefined, { weekday: "short" })}
+              {formatWeekday(day, "short")}
             </span>
             <span className="cal-agenda-number">{day.getDate()}</span>
           </button>
@@ -163,6 +172,7 @@ function AgendaList({
                   day={day}
                   colors={colors}
                   selected={event.id === selectedId}
+                  past={eventEnd(event) <= now}
                   onOpen={onOpen}
                 />
               </li>
@@ -177,7 +187,36 @@ function AgendaList({
 /**
  * The events of the period as a list, one item per day with events. Each
  * period opens at today's events, or the next ones, when it contains them.
+ * Swiping changes the month on phones.
  */
-export function AgendaView(props: AgendaProps) {
-  return <AgendaList key={props.days[0]?.getTime()} {...props} />;
+export function AgendaView({
+  periods,
+  paging,
+  ...props
+}: Omit<AgendaProps, "days" | "events"> & {
+  periods: Periods;
+  paging: Paging;
+}) {
+  return (
+    <Pager
+      className="cal-agenda-pager"
+      neighbors={paging.neighbors}
+      onStep={paging.onStep}
+      handle={paging.pager}
+      render={(offset) => {
+        const period = periodAt(periods, offset);
+        if (!period) return null;
+        const first = period.days[0];
+        return (
+          <AgendaList
+            key={first?.getTime()}
+            {...props}
+            days={period.days}
+            events={period.events}
+            month={first ? formatMonth(first) : ""}
+          />
+        );
+      }}
+    />
+  );
 }

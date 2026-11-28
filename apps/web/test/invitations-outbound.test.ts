@@ -23,6 +23,17 @@ beforeAll(() => {
   process.env["TZ"] = "Europe/Paris";
   // jsdom lays nothing out; the dialogs only ask whether fields are shown.
   HTMLElement.prototype.checkVisibility = () => true;
+  // The windows adapt to phones; jsdom has no media queries: a desktop.
+  window.matchMedia = (query: string) => {
+    const list = new EventTarget();
+    return Object.assign(list, {
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    });
+  };
 });
 const roots: { unmount: () => void }[] = [];
 afterEach(() => {
@@ -57,15 +68,15 @@ describe("guest entry", () => {
     );
     expect(parseGuests(`${lena} nobody`, [], self)).toEqual({
       added: [lena],
-      error: "“nobody” isn't a valid email address.",
+      error: "« nobody » n’est pas une adresse e-mail valide.",
     });
     expect(parseGuests("You@Example.test", [], self).error).toBe(
-      "You're the organizer, not a guest.",
+      "Vous êtes l’organisateur, pas un invité.",
     );
     const full = Array.from({ length: 100 }, (_, i) => `g${i}@example.test`);
     expect(parseGuests(sam, full, self)).toEqual({
       added: [],
-      error: "An event can have up to 100 guests.",
+      error: "Un événement peut avoir jusqu’à 100 invités.",
     });
   });
 });
@@ -77,10 +88,10 @@ describe("invitation plan", () => {
     expect(plan).toMatchObject({ kind: "create", invite: [sam, ana] });
     expect(plan.update).toEqual([]);
     expect(planWording(plan)).toEqual({
-      title: "Send invitations?",
-      action: "Send invitations",
+      title: "Envoyer les invitations ?",
+      action: "Envoyer les invitations",
       notes: [
-        `Messages are sent from ${self} to 2 guests. Esuno hands them to your mail server and can't confirm that they arrive.`,
+        `Les messages sont envoyés depuis ${self} à 2 invités. Esuno les transmet à votre serveur de messagerie et ne peut pas confirmer qu’ils arrivent.`,
       ],
     });
   });
@@ -92,12 +103,12 @@ describe("invitation plan", () => {
     });
     expect(planGroups(plan)).toEqual([
       { label: "Invitation", recipients: [lena] },
-      { label: "Updated invitation", recipients: [sam] },
-      { label: "Cancellation", recipients: [ana] },
+      { label: "Invitation mise à jour", recipients: [sam] },
+      { label: "Annulation", recipients: [ana] },
     ]);
     expect(planWording(plan).notes.slice(1)).toEqual([
-      "Changes apply to every occurrence.",
-      "The time or repetition changed, so guests are asked to answer again.",
+      "Les modifications s’appliquent à toutes les occurrences.",
+      "L’horaire ou la répétition a changé : les invités devront répondre à nouveau.",
     ]);
   });
   it("cancels for every guest", () => {
@@ -106,7 +117,9 @@ describe("invitation plan", () => {
       cancel: true,
     });
     expect(plan).toMatchObject({ kind: "cancel", cancel: [sam, ana] });
-    expect(planWording(plan).action).toBe("Cancel event and notify guests");
+    expect(planWording(plan).action).toBe(
+      "Annuler l’événement et prévenir les invités",
+    );
   });
   it("asks again only when the schedule changes", () => {
     const before: EventContent = {
@@ -142,10 +155,10 @@ describe("outcomes", () => {
     const handed = resultNotice(plan, { ...result, state: "sent" });
     expect(handed).toEqual({
       tone: "success",
-      text: "Invitations handed to your mail server for 2 guests. Delivery isn't confirmed.",
+      text: "Invitations transmises à votre serveur de messagerie pour 2 invités. La remise n’est pas confirmée.",
       details: [],
     });
-    expect(handed.text).not.toMatch(/\bdelivered\b/);
+    expect(handed.text).not.toMatch(/\b(remises|livrées|distribuées)\b/);
   });
   it("names each recipient that was not sent to and why", () => {
     const failed = resultNotice(plan, {
@@ -158,10 +171,10 @@ describe("outcomes", () => {
     });
     expect(failed).toEqual({
       tone: "danger",
-      text: "No invitations could be handed to your mail server.",
+      text: "Aucune invitation n’a pu être transmise à votre serveur de messagerie.",
       details: [
-        `Not sent to ${ana}: the mail server refused the message.`,
-        `Not sent to ${sam}: your sending address is no longer available.`,
+        `Non envoyé à ${ana} : le serveur de messagerie a refusé le message.`,
+        `Non envoyé à ${sam} : votre adresse d’envoi n’est plus disponible.`,
       ],
     });
     expect(resultNotice(plan, { ...result, state: "pending" }).tone).toBe(
@@ -170,10 +183,12 @@ describe("outcomes", () => {
   });
   it("tells refusals apart from unknown outcomes", () => {
     expect(refused("CONFLICT")).toMatchObject({ tone: "danger" });
-    expect(refused("FORBIDDEN").text).toMatch(/^You can't send from/);
+    expect(refused("FORBIDDEN").text).toMatch(
+      /^Vous ne pouvez pas envoyer depuis/,
+    );
     expect(refused("UPSTREAM_UNAVAILABLE").tone).toBe("pending");
     expect(failureNotice(new TypeError("Failed to fetch")).text).toMatch(
-      /^Esuno couldn't confirm whether the messages were sent\. Trying again is safe/,
+      /^Esuno n’a pas pu confirmer l’envoi des messages\. Vous pouvez réessayer sans risque/,
     );
   });
 });
@@ -195,7 +210,7 @@ describe("guest answers", () => {
     expect(answers.get(sam)?.series).toBe("ACCEPTED");
     expect(answers.get(sam)?.occurrences).toEqual([
       {
-        label: new Date("2026-11-12T13:00:00Z").toLocaleString(undefined, {
+        label: new Date("2026-11-12T13:00:00Z").toLocaleString("fr-FR", {
           weekday: "short",
           month: "short",
           day: "numeric",
@@ -207,7 +222,7 @@ describe("guest answers", () => {
     ]);
     // Only an occurrence was answered: the series still waits.
     expect(answers.get(ana)?.series).toBeNull();
-    expect(answerSummary(answers)).toBe("Accepted: 1, Awaiting reply: 2");
+    expect(answerSummary(answers)).toBe("Accepté : 1, En attente : 2");
     expect(occurrenceLabel("master")).toBeNull();
     expect(occurrenceLabel("range:odd")).toBe("range:odd");
   });
@@ -608,14 +623,14 @@ describe("event editor guests", () => {
     const ui = await loadUi();
     const view = editor(ui, {});
     await render(ui, newClient(ui), view.element);
-    await shows(ui, "Send invitations from");
-    const add = field("Add guests");
+    await shows(ui, "Envoyer les invitations depuis");
+    const add = field("Ajouter des invités");
     await enter(ui, add, `${sam}, nobody`);
-    await shows(ui, "“nobody” isn't a valid email address.");
+    await shows(ui, "« nobody » n’est pas une adresse e-mail valide.");
     await enter(ui, add, ana);
     await act(ui, () =>
       document
-        .querySelector<HTMLButtonElement>(`[aria-label="Remove ${ana}"]`)
+        .querySelector<HTMLButtonElement>(`[aria-label="Retirer ${ana}"]`)
         ?.click(),
     );
     expect(document.activeElement).toBe(add);
@@ -641,8 +656,13 @@ describe("event editor guests", () => {
     const event = await eventNamed(ui, "design-review");
     const view = editor(ui, { event, content: event });
     await render(ui, newClient(ui), view.element);
-    await shows(ui, "Guests are invited when an event is created.");
-    expect(document.querySelector('[aria-label="Add guests"]')).toBeNull();
+    await shows(
+      ui,
+      "Les invités ne peuvent être ajoutés qu’à la création d’un événement.",
+    );
+    expect(
+      document.querySelector('[aria-label="Ajouter des invités"]'),
+    ).toBeNull();
     await submit(ui);
     expect(view.onSave).toHaveBeenCalledTimes(1);
     expect(view.onInvite).not.toHaveBeenCalled();
@@ -655,27 +675,29 @@ describe("event editor guests", () => {
     const view = editor(ui, { event, content: event });
     const client = newClient(ui);
     await render(ui, client, view.element);
-    await shows(ui, `Organizer: ${self}`);
-    expect(document.body.textContent).toContain("Awaiting reply: 2");
-    expect(button("Save").disabled).toBe(false);
+    await shows(ui, `Organisateur : ${self}`);
+    expect(document.body.textContent).toContain("En attente : 2");
+    expect(button("Enregistrer").disabled).toBe(false);
     await submit(ui);
     expect(view.onCancel).toHaveBeenCalledTimes(1);
     expect(view.onInvite).not.toHaveBeenCalled();
 
     sessionStorage.setItem("organizer-fixture-status", "unavailable");
-    await act(ui, () => button("Refresh answers").click());
-    await shows(ui, "Answers couldn't be refreshed.");
+    await act(ui, () => button("Actualiser les réponses").click());
+    await shows(ui, "Impossible d’actualiser les réponses.");
     client.clear();
     for (const root of roots.splice(0)) root.unmount();
     const unreadable = editor(ui, { event, content: event });
     await render(ui, newClient(ui), unreadable.element);
     await shows(
       ui,
-      "This event's guests couldn't be loaded, so it can't be saved yet.",
+      "Impossible de charger les invités de cet événement : il ne peut pas encore être enregistré.",
     );
-    expect(button("Save").disabled).toBe(true);
+    expect(button("Enregistrer").disabled).toBe(true);
     // Not even Ctrl + Enter saves a change: its guests would be lost.
-    const title = document.querySelector("input[placeholder='Add title']");
+    const title = document.querySelector(
+      "input[placeholder='Ajouter un titre']",
+    );
     if (!(title instanceof HTMLInputElement)) throw new Error("No title");
     await act(ui, () => {
       Reflect.set(HTMLInputElement.prototype, "value", "Renamed", title);
@@ -699,16 +721,26 @@ describe("checking an earlier change", () => {
     const event = await eventNamed(ui, created.eventId ?? "");
     const view = editor(ui, { event, content: event });
     await render(ui, newClient(ui), view.element);
-    await shows(ui, "An earlier change is still being sent to the guests.");
-    expect(button("Save").disabled).toBe(true);
-    await act(ui, () => button("Check status").click());
-    await shows(ui, "The earlier change was sent, except to these guests:");
+    await shows(
+      ui,
+      "Une modification précédente est encore en cours d’envoi aux invités.",
+    );
+    expect(button("Enregistrer").disabled).toBe(true);
+    await act(ui, () => button("Vérifier l’état").click());
+    await shows(
+      ui,
+      "La modification précédente a été envoyée, sauf à ces invités :",
+    );
     expect(document.body.textContent).toContain(
-      "Not sent to pat@bounce.example.test: the mail server refused the message.",
+      "Non envoyé à pat@bounce.example.test : le serveur de messagerie a refusé le message.",
     );
     // The answers stay apart from what could not be sent.
-    await until(ui, () => !button("Save").disabled, "the series is released");
-    expect(document.body.textContent).toContain("Awaiting reply: 2");
+    await until(
+      ui,
+      () => !button("Enregistrer").disabled,
+      "the series is released",
+    );
+    expect(document.body.textContent).toContain("En attente : 2");
   });
 
   it("tells an unreadable list of unverified answers from an empty one", async () => {
@@ -719,12 +751,15 @@ describe("checking an earlier change", () => {
       newClient(ui),
       ui.React.createElement(ui.UnverifiedReplies),
     );
-    await shows(ui, "Calendar couldn't check for unverified guest answers.");
+    await shows(
+      ui,
+      "Agenda n’a pas pu rechercher les réponses d’invités non vérifiées.",
+    );
     sessionStorage.removeItem("organizer-fixture-status");
-    await act(ui, () => button("Retry").click());
+    await act(ui, () => button("Réessayer").click());
     await until(
       ui,
-      () => !document.body.textContent.includes("couldn't check"),
+      () => !document.body.textContent.includes("n’a pas pu rechercher"),
       "an empty list",
     );
     expect(document.querySelector(".cal-banner")).toBeNull();
@@ -800,7 +835,7 @@ async function confirmation(
     }),
   );
   await act(ui, () => controls.review());
-  await shows(ui, "Send invitations?");
+  await shows(ui, "Envoyer les invitations ?");
   return { controls, closeEditor };
 }
 const announced = () =>
@@ -819,11 +854,14 @@ describe("confirmation dialog", () => {
     const ui = await loadUi();
     sessionStorage.setItem("organizer-fixture-outcome", "uncertain");
     await confirmation(ui, newClient(ui), "Retry check");
-    await act(ui, () => button("Send invitations").click());
-    await shows(ui, "Esuno couldn't confirm whether the messages were sent.");
+    await act(ui, () => button("Envoyer les invitations").click());
+    await shows(ui, "Esuno n’a pas pu confirmer l’envoi des messages.");
     sessionStorage.removeItem("organizer-fixture-outcome");
-    await act(ui, () => button("Try again").click());
-    await shows(ui, "Invitations handed to your mail server for 1 guest.");
+    await act(ui, () => button("Réessayer").click());
+    await shows(
+      ui,
+      "Invitations transmises à votre serveur de messagerie pour 1 invité.",
+    );
     expect(await titled(ui, "Retry check")).toHaveLength(1);
     expect(await sent(ui)).toEqual([`Calendar invitation → ${sam}`]);
   });
@@ -832,11 +870,17 @@ describe("confirmation dialog", () => {
     const ui = await loadUi();
     sessionStorage.setItem("organizer-fixture-outcome", "pending");
     await confirmation(ui, newClient(ui), "Pending check");
-    await act(ui, () => button("Send invitations").click());
-    await shows(ui, "The event is saved, but sending isn't finished yet.");
+    await act(ui, () => button("Envoyer les invitations").click());
+    await shows(
+      ui,
+      "L’événement est enregistré, mais l’envoi n’est pas encore terminé.",
+    );
     expect(await sent(ui)).toEqual([]);
-    await act(ui, () => button("Check status").click());
-    await shows(ui, "Invitations handed to your mail server for 1 guest.");
+    await act(ui, () => button("Vérifier l’état").click());
+    await shows(
+      ui,
+      "Invitations transmises à votre serveur de messagerie pour 1 invité.",
+    );
     expect(await sent(ui)).toEqual([`Calendar invitation → ${sam}`]);
   });
 
@@ -844,13 +888,13 @@ describe("confirmation dialog", () => {
     const ui = await loadUi();
     sessionStorage.setItem("organizer-fixture-outcome", "uncertain");
     const { closeEditor } = await confirmation(ui, newClient(ui), "Unknown");
-    await act(ui, () => button("Send invitations").click());
-    await shows(ui, "Esuno couldn't confirm whether the messages were sent.");
+    await act(ui, () => button("Envoyer les invitations").click());
+    await shows(ui, "Esuno n’a pas pu confirmer l’envoi des messages.");
     expect(closeEditor).not.toHaveBeenCalled();
-    await act(ui, () => button("Close").click());
+    await act(ui, () => button("Fermer").click());
     expect(closeEditor).toHaveBeenCalledTimes(1);
     expect(announced()).toBe(
-      "Esuno couldn't confirm the result of this change. Open the event in a moment to check its guests.",
+      "Esuno n’a pas pu confirmer le résultat de cette modification. Rouvrez l’événement dans un instant pour vérifier ses invités.",
     );
   });
 
@@ -870,8 +914,8 @@ describe("confirmation dialog", () => {
     });
     const client = newClient(ui);
     const flow = await confirmation(ui, client, "Late", "team@esuno.net");
-    await act(ui, () => button("Send invitations").click());
-    await shows(ui, "Sending…");
+    await act(ui, () => button("Envoyer les invitations").click());
+    await shows(ui, "Envoi…");
     client.clear();
     await act(ui, () => flow.controls.leave());
     held.resolve();

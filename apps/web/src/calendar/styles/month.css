@@ -1,0 +1,103 @@
+/* Month: six weeks; lanes of bars and dots, then "+N". */
+.cal-month {
+  --lane: 22px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--cal-line);
+}
+.cal-month-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--cal-line);
+}
+.cal-month-weekdays span {
+  padding: 8px 0 6px;
+  color: var(--cal-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.cal-month-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.cal-month-frame > .cal-pager {
+  flex: 1;
+  display: flex;
+}
+.cal-month-frame .cal-track {
+  flex: 1;
+}
+.cal-month-frame .cal-panel {
+  display: flex;
+}
+.cal-month-body {
+  display: grid;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+}
+.cal-month-week {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 28px repeat(var(--capacity), var(--lane)) minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--cal-line);
+}
+.cal-month-week:last-child {
+  border-bottom: 0;
+}
+.cal-month-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  grid-row: 1 / -1;
+  min-width: 0;
+  border-left: 1px solid var(--cal-line);
+  cursor: default;
+}
+.cal-month-cell:first-child {
+  border-left: 0;
+}
+.cal-month-cell[data-outside] {
+  background: var(--cal-sunken);
+}
+.cal-month-day {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-top: 3px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cal-month-cell[data-outside] .cal-month-day {
+  color: var(--cal-muted);
+}
+.cal-month-day:hover {
+  background: var(--cal-hover);
+}
+.cal-month-cell[data-today] .cal-month-day,
+.cal-month-cell[data-today] .cal-month-day:hover {
+  background: var(--cal-inverse);
+  color: var(--cal-on-inverse);
+}
+.cal-month-week .cal-event-bar,
+.cal-month-week .cal-event-dot {
+  height: calc(var(--lane) - 2px);
+}
+.cal-more-word {
+  font-weight: 500;
+}

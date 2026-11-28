@@ -265,15 +265,17 @@ describe("agenda", () => {
       `${formatTime(at(3, 9, 30))} – ${formatTime(at(3, 10))}`,
     );
     const trip = calendarEvent("trip", at(3, 18), at(5, 10));
-    expect(agendaTime(trip, day(3))).toBe(`From ${formatTime(at(3, 18))}`);
-    expect(agendaTime(trip, day(4))).toBe("All day");
-    expect(agendaTime(trip, day(5))).toBe(`Until ${formatTime(at(5, 10))}`);
+    expect(agendaTime(trip, day(3))).toBe(
+      `À partir de ${formatTime(at(3, 18))}`,
+    );
+    expect(agendaTime(trip, day(4))).toBe("Toute la journée");
+    expect(agendaTime(trip, day(5))).toBe(`Jusqu’à ${formatTime(at(5, 10))}`);
     const holiday = calendarEvent(
       "holiday",
       "2026-11-03T00:00:00.000Z",
       "2026-11-04T00:00:00.000Z",
       { allDay: true },
     );
-    expect(agendaTime(holiday, day(3))).toBe("All day");
+    expect(agendaTime(holiday, day(3))).toBe("Toute la journée");
   });
 });
