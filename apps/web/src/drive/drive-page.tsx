@@ -403,7 +403,11 @@ export function DrivePage() {
           }}
           onClose={() => setViewing(null)}
           onDownload={handlers.download}
-          actions={(entry) => actionsOf([entry]).filter((action) => action.id !== "open")}
+          onShare={(target) => {
+            if (target.state !== "ready") return;
+            setViewing(null);
+            handlers.share(target);
+          }}
         />
       )}
     </AppShell>
