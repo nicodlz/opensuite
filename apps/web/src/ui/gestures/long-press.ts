@@ -8,7 +8,7 @@ const AUTOSCROLL_ZONE = 56;
 
 let lastPress = -Infinity;
 /** Whether a long press just ended; the tap the browser may add is ignored. */
-export const pressedRecently = () => performance.now() - lastPress < 800;
+export const pressedRecently = () => performance.now() - lastPress < 300;
 
 /** The list index of the row under a point, from `data-index`. */
 function indexAt(x: number, y: number) {
