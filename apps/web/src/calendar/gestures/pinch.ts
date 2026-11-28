@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "../use-latest.ts";
 import { haptic } from "../../shell/esuno-app.ts";
 import { claimGesture, releaseGesture } from "./claim.ts";
 
@@ -18,10 +19,8 @@ export function usePinchZoom(
   hour: number,
   onCommit: (hour: number) => void,
 ) {
-  const current = useRef(hour);
-  current.current = hour;
-  const commit = useRef(onCommit);
-  commit.current = onCommit;
+  const current = useLatest(hour);
+  const commit = useLatest(onCommit);
   useEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
@@ -105,5 +104,5 @@ export function usePinchZoom(
       window.clearTimeout(wheelTimer);
       releaseGesture("pinch");
     };
-  }, [scroller]);
+  }, [scroller, current, commit]);
 }

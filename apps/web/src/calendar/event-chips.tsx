@@ -39,6 +39,8 @@ function identity(event: CalendarEvent, preview: boolean | undefined) {
     : { "data-series": event.seriesId, "data-start": event.start };
 }
 
+const noState: ChipState = {};
+
 type Segment = TimedSegment & { column: number; columns: number; span: number };
 
 /** An event in the time grid, placed with CSS variables (see grid.css). */
@@ -121,7 +123,7 @@ export function EventChip({
   event,
   colors,
   variant,
-  state = {},
+  state = noState,
   className = "",
   style,
   onOpen,

@@ -8,7 +8,7 @@ import { textColorFor } from "./format.ts";
  * The user's calendars, their colors, the calendar new events go to (the
  * default one unless hidden), and creating a calendar.
  */
-export function useCalendars(hidden: Set<string>, onCreated: () => void) {
+export function useCalendars(hidden: Set<string>) {
   const queryClient = useQueryClient();
   const calendars = useQuery({
     queryKey: calendarsKey,
@@ -37,10 +37,7 @@ export function useCalendars(hidden: Set<string>, onCreated: () => void) {
   const create = useMutation({
     mutationFn: (input: { name: string; color: string }) =>
       calendarClient.createCalendar({ accountId, ...input }),
-    onSuccess: () => {
-      onCreated();
-      return queryClient.invalidateQueries({ queryKey: calendarsKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: calendarsKey }),
   });
   return { query: calendars, list, colors, defaultCalendarId, create };
 }

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { haptic } from "../../shell/esuno-app.ts";
+import { useLatest } from "../use-latest.ts";
 import { claimGesture, gestureTaken, releaseGesture } from "./claim.ts";
 import {
   animateSpring,
@@ -58,8 +59,7 @@ export function Pager({
   const track = useRef<HTMLDivElement>(null);
   const offset = useRef(0);
   const stop = useRef<() => void>(() => undefined);
-  const latest = useRef(onStep);
-  latest.current = onStep;
+  const latest = useLatest(onStep);
 
   const place = useCallback((x: number) => {
     offset.current = x;
@@ -88,7 +88,7 @@ export function Pager({
         },
       });
     },
-    [place],
+    [place, latest],
   );
 
   useImperativeHandle(
@@ -99,7 +99,7 @@ export function Pager({
         else settle(direction, 0);
       },
     }),
-    [neighbors, settle],
+    [neighbors, settle, latest],
   );
 
   useEffect(() => {
@@ -124,9 +124,13 @@ export function Pager({
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (drag.locked === null) {
-        if (gestureTaken("pager")) return void (drag = null);
-        if (Math.abs(dy) > lockDistance && Math.abs(dy) > Math.abs(dx))
-          return void (drag = null);
+        if (
+          gestureTaken("pager") ||
+          (Math.abs(dy) > lockDistance && Math.abs(dy) > Math.abs(dx))
+        ) {
+          drag = null;
+          return;
+        }
         if (Math.abs(dx) < lockDistance) return;
         drag.locked = "x";
         claimGesture("pager");

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/icons.tsx";
+import { useLatest } from "./use-latest.ts";
 import { vars } from "./css-vars.ts";
 import { formatHour, timeZoneLabel } from "./format.ts";
 import { Pager } from "./gestures/pager.tsx";
@@ -33,8 +34,7 @@ function useGridScroller(
   );
   const autoScrolled = useRef<number | null>(null);
   // The hour height only changes by pinching, which keeps its own place.
-  const hourRef = useRef(hour);
-  hourRef.current = hour;
+  const hourRef = useLatest(hour);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -50,7 +50,12 @@ function useGridScroller(
     );
     // Once events are loaded the position belongs to the user.
     autoScrolled.current = loading ? element.scrollTop : -1;
-  }, [initialMinute, loading]);
+    // React leaves attributes it did not render in place: a focusable group
+    // so that arrow keys scroll a day without events to tab to.
+    element.tabIndex = 0;
+    element.setAttribute("role", "group");
+    element.setAttribute("aria-label", "Événements par heure");
+  }, [initialMinute, loading, hourRef]);
   return ref;
 }
 
@@ -129,9 +134,6 @@ export function TimeGrid({
     <div
       className="cal-scroll"
       ref={scrollRef}
-      tabIndex={0}
-      role="group"
-      aria-label="Événements par heure"
       style={vars({ "--cal-hour": `${String(hour)}px`, "--rows": rows })}
     >
       <div className="cal-frame">

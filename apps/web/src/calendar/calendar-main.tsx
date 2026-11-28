@@ -111,7 +111,7 @@ function CalendarView({ props }: { props: Props }) {
   };
   const paging: Paging = {
     neighbors: props.neighbors,
-    onStep: nav.step,
+    onStep: (direction) => nav.step(direction),
     pager: work.pager,
   };
   if (nav.view === "month")
@@ -142,6 +142,7 @@ function CalendarView({ props }: { props: Props }) {
 /** Toolbar, notices and the calendar surface with the chosen view. */
 export function CalendarMain(props: Props) {
   const { nav, work, events, phone, results } = props;
+  const { surfaceRef } = work;
   const inRange = props.periods.current.events.filter((event) =>
     overlapsRange(event, nav.range),
   );
@@ -174,7 +175,7 @@ export function CalendarMain(props: Props) {
       <div className="cal-stage">
         {phone && <PhoneMonth props={props} />}
         <section
-          ref={work.surfaceRef}
+          ref={surfaceRef}
           tabIndex={-1}
           className={`cal-surface cal-surface-${nav.view}`}
           aria-label={`${viewLabel(nav.view, nav.compact)} : ${props.title}`}
@@ -186,7 +187,7 @@ export function CalendarMain(props: Props) {
               anchor={nav.anchor}
               include={props.shown}
               colors={props.colors}
-              onPick={work.pickResult}
+              onPick={(event) => work.pickResult(event)}
               onClose={props.onCloseResults}
             />
           ) : (

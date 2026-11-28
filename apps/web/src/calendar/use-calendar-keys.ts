@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { useLatest } from "./use-latest.ts";
 
 function isTyping(target: EventTarget | null) {
   return (
@@ -30,8 +31,7 @@ export type KeyActions = {
  * E, Delete, / and ?. Ignored while typing or with a modifier key.
  */
 export function useCalendarKeys(actions: KeyActions) {
-  const latest = useRef(actions);
-  latest.current = actions;
+  const latest = useLatest(actions);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const current = latest.current;
@@ -76,5 +76,5 @@ export function useCalendarKeys(actions: KeyActions) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [latest]);
 }

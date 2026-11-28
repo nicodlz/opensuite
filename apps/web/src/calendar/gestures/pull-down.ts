@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "../use-latest.ts";
 import { haptic } from "../../shell/esuno-app.ts";
 import { claimGesture, gestureTaken, releaseGesture } from "./claim.ts";
 import { animateSpring, gentle, velocityTracker } from "./spring.ts";
@@ -14,12 +15,9 @@ export function usePullDown(
   open: boolean,
   onChange: (open: boolean) => void,
 ) {
-  const state = useRef(open);
-  state.current = open;
-  const change = useRef(onChange);
-  change.current = onChange;
-  const find = useRef(getPanel);
-  find.current = getPanel;
+  const state = useLatest(open);
+  const change = useLatest(onChange);
+  const find = useLatest(getPanel);
   useEffect(() => {
     const element = handle.current;
     if (!element) return undefined;
@@ -30,7 +28,7 @@ export function usePullDown(
       height: number;
       speed: ReturnType<typeof velocityTracker>;
     } | null = null;
-    let stop = () => undefined as void;
+    let stop: () => void = () => undefined;
     const set = (share: number) =>
       find.current()?.style.setProperty("--pull", String(share));
     function down(event: PointerEvent) {
@@ -50,10 +48,15 @@ export function usePullDown(
       if (!drag || drag.id !== event.pointerId) return;
       const dy = event.clientY - drag.y;
       if (!drag.started) {
-        if (gestureTaken("pull")) return void (drag = null);
+        if (gestureTaken("pull")) {
+          drag = null;
+          return;
+        }
         if (Math.abs(dy) < 10) return;
-        if ((state.current && dy > 0) || (!state.current && dy < 0))
-          return void (drag = null);
+        if ((state.current && dy > 0) || (!state.current && dy < 0)) {
+          drag = null;
+          return;
+        }
         drag.started = true;
         claimGesture("pull");
         find.current()?.setAttribute("data-dragging", "");
@@ -111,5 +114,5 @@ export function usePullDown(
       window.removeEventListener("pointercancel", cancel);
       releaseGesture("pull");
     };
-  }, [handle]);
+  }, [handle, state, change, find]);
 }

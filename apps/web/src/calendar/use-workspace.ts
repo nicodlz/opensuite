@@ -1,5 +1,6 @@
 import type { CalendarEvent, EventContent } from "@opensuite/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useLatest } from "./use-latest.ts";
 import { useNotificationPrompt } from "../push/hook.ts";
 import { isEsunoApp } from "../shell/esuno-app.ts";
 import type { Confirm } from "./confirm-change.tsx";
@@ -45,7 +46,17 @@ export function draftContent(
 /** Windows of the calendar page and the changes they lead to. */
 export function useWorkspace(nav: CalendarNav, defaultCalendarId: string) {
   const { offer } = useNotificationPrompt("calendar");
-  const [popover, setPopover] = useState<PopoverState | null>(null);
+  // A popover belongs to the period it opened over; another one closes it.
+  const place = `${nav.view}|${String(nav.anchor.getTime())}`;
+  const [opened, setOpened] = useState<{
+    popover: PopoverState;
+    place: string;
+  } | null>(null);
+  const popover = opened?.place === place ? opened.popover : null;
+  const setPopover = useCallback(
+    (next: PopoverState | null) => setOpened(next && { popover: next, place }),
+    [place],
+  );
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [help, setHelp] = useState(false);
@@ -55,13 +66,8 @@ export function useWorkspace(nav: CalendarNav, defaultCalendarId: string) {
   const focus = useEventFocus(surfaceRef);
   const changes = useEventChanges(focus);
   const invitations = useInvitations(focus, () => setEditor(null));
-  const popoverOpen = useRef(false);
-  popoverOpen.current = popover !== null;
-  const blockCreate = useCallback(() => popoverOpen.current, []);
-
-  // Changing period or view closes what was open over the old one.
-  const { view, anchor } = nav;
-  useEffect(() => setPopover(null), [view, anchor]);
+  const popoverOpen = useLatest(popover !== null);
+  const blockCreate = useCallback(() => popoverOpen.current, [popoverOpen]);
 
   function openCreateEditor(now: Date) {
     const today = startOfDay(now);
@@ -118,6 +124,7 @@ export function useWorkspace(nav: CalendarNav, defaultCalendarId: string) {
     ).then((saved) => {
       // The apps notify natively; browsers may be offered notifications.
       if (!isEsunoApp()) offerReminder(saved, content, offer);
+      return saved;
     });
   }
   function onConfirm(choice: Confirm) {

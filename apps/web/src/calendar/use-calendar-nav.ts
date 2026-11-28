@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMediaQuery } from "../shell/media.ts";
 import { maxHour, minHour } from "./gestures/pinch.ts";
 import {
@@ -92,12 +92,20 @@ export function useNow() {
   return now;
 }
 
+function storeHidden(next: Set<string>) {
+  write(hiddenStorage, JSON.stringify([...next]));
+  return next;
+}
+
 /**
  * What the calendar shows: view, period, hidden calendars and hour height,
  * remembered in this browser, and the moves between periods.
  */
 export function useCalendarNav(narrow: boolean) {
-  const target = useRef(new URLSearchParams(window.location.search));
+  // The notification link's parameters, read once.
+  const [target] = useState(() => ({
+    current: new URLSearchParams(window.location.search),
+  }));
   const [view, setViewState] = useState<CalendarView>(() =>
     initialView(narrow),
   );
@@ -111,10 +119,6 @@ export function useCalendarNav(narrow: boolean) {
     [view, anchor, firstDay, compact],
   );
   const days = useMemo(() => rangeDays(range), [range]);
-  function storeHidden(next: Set<string>) {
-    write(hiddenStorage, JSON.stringify([...next]));
-    return next;
-  }
   return {
     target,
     view,
@@ -126,18 +130,18 @@ export function useCalendarNav(narrow: boolean) {
     range,
     days,
     setAnchor: (day: Date) => setAnchor(startOfDay(day)),
-    setView(next: CalendarView) {
+    setView: (next: CalendarView) => {
       write(viewStorage, next);
       setViewState(next);
     },
-    step(direction: number) {
+    step: (direction: number) => {
       setAnchor((current) => shiftVisible(view, current, direction, compact));
     },
-    setHour(next: number) {
+    setHour: (next: number) => {
       write(hourStorage, String(next));
       setHourState(next);
     },
-    toggle(id: string) {
+    toggle: (id: string) => {
       setHidden((current) => {
         const next = new Set(current);
         if (!next.delete(id)) next.add(id);
@@ -145,7 +149,7 @@ export function useCalendarNav(narrow: boolean) {
       });
     },
     /** Shows only `id`, or every calendar when it is already alone. */
-    only(id: string, all: string[]) {
+    only: (id: string, all: string[]) => {
       setHidden((current) => {
         const alone = all.every((other) =>
           other === id ? !current.has(other) : current.has(other),

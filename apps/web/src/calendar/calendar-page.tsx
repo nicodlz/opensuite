@@ -2,6 +2,7 @@ import * as React from "react";
 import type { CalendarEvent } from "@opensuite/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLatest } from "./use-latest.ts";
 import { AppShell } from "../shell/app-shell.tsx";
 import { isEsunoApp } from "../shell/esuno-app.ts";
 import { useHistoryLayers } from "../shell/history-layers.ts";
@@ -64,8 +65,7 @@ function useBackLayers(
   layers: { open: boolean; close: () => void }[],
 ) {
   const open = layers.filter((layer) => layer.open);
-  const latest = useRef(open);
-  latest.current = open;
+  const latest = useLatest(open);
   useHistoryLayers("calendar", phone ? open.length : 0, (reached) => {
     for (const layer of latest.current.slice(reached)) layer.close();
   });
@@ -82,7 +82,7 @@ function CalendarWorkspace() {
   const phone = useMediaQuery(phoneLayoutQuery);
   const touch = useMediaQuery(touchQuery);
   const nav = useCalendarNav(narrow);
-  const calendars = useCalendars(nav.hidden, () => work.setNewCalendar(false));
+  const calendars = useCalendars(nav.hidden);
   const work = useWorkspace(nav, calendars.defaultCalendarId);
   const {
     query: search,
@@ -94,11 +94,12 @@ function CalendarWorkspace() {
   const searchRef = useRef<HTMLInputElement>(null);
   const now = useNow();
   const today = startOfDay(now);
+  const { hidden } = nav;
+  const { deleting } = work.changes;
   const shown = useCallback(
     (event: CalendarEvent) =>
-      !nav.hidden.has(event.calendarId) &&
-      !work.changes.deleting.has(event.seriesId),
-    [nav.hidden, work.changes.deleting],
+      !hidden.has(event.calendarId) && !deleting.has(event.seriesId),
+    [hidden, deleting],
   );
   const pending = work.confirm?.kind === "change" ? work.confirm : null;
   const neighbors = touch && !prefersReducedMotion();
@@ -198,7 +199,7 @@ function CalendarWorkspace() {
         loading={calendars.query.isPending}
         failed={calendars.query.isError}
         hidden={nav.hidden}
-        onToggle={nav.toggle}
+        onToggle={(id) => nav.toggle(id)}
         onOnly={(id) =>
           nav.only(
             id,
@@ -323,12 +324,16 @@ function CalendarWorkspace() {
           calendars.create.reset();
         }}
         onPickDay={openDay}
-        onQuickSave={work.createQuick}
+        onQuickSave={(content) => work.createQuick(content)}
         onEditorSave={work.saveEditor}
         onInvite={work.invitations.review}
         onDelete={work.requestDelete}
         onConfirm={work.onConfirm}
-        onCreateCalendar={(input) => calendars.create.mutate(input)}
+        onCreateCalendar={(input) =>
+          calendars.create.mutate(input, {
+            onSuccess: () => work.setNewCalendar(false),
+          })
+        }
         invitationDialog={work.invitations.dialog}
       />
     </AppShell>

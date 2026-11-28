@@ -192,9 +192,7 @@ html:has(.cal-page) body {
 .cal-dialog[data-sheet] {
   top: auto;
   right: 0;
-  bottom: calc(
-    100% - var(--viewport-top, 0px) - var(--viewport-height, 100%)
-  );
+  bottom: calc(100% - var(--viewport-top, 0px) - var(--viewport-height, 100%));
   left: 0;
   width: 100%;
   max-height: calc(var(--viewport-height, 100dvh) * 0.88);
@@ -242,8 +240,8 @@ html:has(.cal-page) body {
   width: 100%;
   height: var(--viewport-height, 100dvh);
   max-height: none;
-  padding: calc(8px + var(--cal-safe-top)) calc(16px + var(--cal-safe-right))
-    0 calc(16px + var(--cal-safe-left));
+  padding: calc(8px + var(--cal-safe-top)) calc(16px + var(--cal-safe-right)) 0
+    calc(16px + var(--cal-safe-left));
   border-radius: 0;
   box-shadow: none;
   transform: none;

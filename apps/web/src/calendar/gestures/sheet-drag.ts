@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "../use-latest.ts";
 import { haptic } from "../../shell/esuno-app.ts";
 import { claimGesture, releaseGesture } from "./claim.ts";
 import { animateSpring, gentle, velocityTracker } from "./spring.ts";
@@ -14,8 +15,7 @@ export function useSheetDrag(
   enabled: boolean,
   onDismiss: () => void,
 ) {
-  const dismiss = useRef(onDismiss);
-  dismiss.current = onDismiss;
+  const dismiss = useLatest(onDismiss);
   useEffect(() => {
     const element = sheet.current;
     if (!element || !enabled) return undefined;
@@ -25,7 +25,7 @@ export function useSheetDrag(
       started: boolean;
       speed: ReturnType<typeof velocityTracker>;
     } | null = null;
-    let stop = () => undefined as void;
+    let stop: () => void = () => undefined;
     const place = (y: number) => {
       element.style.transform = y <= 0 ? "" : `translate3d(0,${String(y)}px,0)`;
     };
@@ -108,5 +108,5 @@ export function useSheetDrag(
       window.removeEventListener("pointercancel", cancel);
       releaseGesture("sheet");
     };
-  }, [sheet, enabled]);
+  }, [sheet, enabled, dismiss]);
 }

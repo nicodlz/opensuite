@@ -88,10 +88,11 @@ export function instantIn(
   return new Date(second === first ? time : guess - second * 60_000);
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
 /** `YYYY-MM-DD` and `HH:MM` of `date` in `zone`. */
 export function inputsIn(date: Date, zone: string) {
   const w = wall(date, zone);
-  const pad = (value: number) => String(value).padStart(2, "0");
   return {
     date: `${String(w.year)}-${pad(w.month)}-${pad(w.day)}`,
     time: `${pad(w.hour)}:${pad(w.minute)}`,

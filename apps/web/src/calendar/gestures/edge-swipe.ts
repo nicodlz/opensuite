@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { useLatest } from "../use-latest.ts";
 import { haptic } from "../../shell/esuno-app.ts";
 import { drawerQuery } from "../../shell/media.ts";
 import { claimGesture, gestureTaken, releaseGesture } from "./claim.ts";
@@ -115,8 +116,7 @@ function layerTarget(layer: HTMLElement, onBack: () => void): Target {
  * slides back closed.
  */
 export function useEdgeSwipe(onBack: () => void) {
-  const back = useRef(onBack);
-  back.current = onBack;
+  const back = useLatest(onBack);
   useEffect(() => {
     const narrow = window.matchMedia(drawerQuery);
     let drag: {
@@ -209,5 +209,5 @@ export function useEdgeSwipe(onBack: () => void) {
       window.removeEventListener("pointercancel", cancel);
       releaseGesture("edge");
     };
-  }, []);
+  }, [back]);
 }

@@ -145,9 +145,9 @@ describe("agenda and phone periods", () => {
     expect(rangeDays(range)).toHaveLength(28);
     const next = shiftVisible("agenda", new Date(2026, 0, 31), 1, true);
     expect(dayKey(next)).toBe("2026-02-01");
-    expect(periodName("agenda", true)).toBe("month");
-    expect(thisPeriod("agenda", false)).toBe("this month");
-    expect(viewLabel("agenda", true)).toBe("Agenda");
+    expect(periodName("agenda", true)).toBe("mois");
+    expect(thisPeriod("agenda", false)).toBe("ce mois-ci");
+    expect(viewLabel("agenda", true)).toBe("Planning");
     const anchor = new Date(2026, 9, 30);
     expect(viewTitle("agenda", anchor, range)).toBe(
       periodTitle("month", anchor, range),
@@ -166,8 +166,8 @@ describe("agenda and phone periods", () => {
     expect(dayKey(visibleRange("week", anchor, 1, false).start)).toBe(
       "2026-10-26",
     );
-    expect(viewLabel("week", true)).toBe("3 days");
-    expect(viewLabel("week", false)).toBe("Week");
+    expect(viewLabel("week", true)).toBe("3 jours");
+    expect(viewLabel("week", false)).toBe("Semaine");
   });
 
   it("restores only known views", () => {
@@ -456,7 +456,7 @@ describe("event editor", () => {
     expect(moved.endDate).toBe("2026-10-29");
     expect(moved.endTime).toBe("01:00");
     expect(timingFromForm({ ...form, endTime: "09:00" })).toEqual({
-      error: "End must be after start.",
+      error: "La fin doit être postérieure au début.",
     });
     expect(fromInputs("2026-02-30", "10:00")).toBeNull();
   });
@@ -478,9 +478,9 @@ describe("event editor", () => {
   });
 
   it("picks readable text colors", () => {
-    expect(textColorFor("#b8ef78")).toBe("#0a0710");
+    expect(textColorFor("#b8ef78")).toBe("#000000");
     expect(textColorFor("#5630a8")).toBe("#ffffff");
-    expect(textColorFor("#ffffff")).toBe("#0a0710");
+    expect(textColorFor("#ffffff")).toBe("#000000");
     expect(textColorFor("#000000")).toBe("#ffffff");
   });
 });

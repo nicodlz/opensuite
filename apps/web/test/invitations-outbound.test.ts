@@ -23,6 +23,17 @@ beforeAll(() => {
   process.env["TZ"] = "Europe/Paris";
   // jsdom lays nothing out; the dialogs only ask whether fields are shown.
   HTMLElement.prototype.checkVisibility = () => true;
+  // The windows adapt to phones; jsdom has no media queries: a desktop.
+  window.matchMedia = (query: string) => {
+    const list = new EventTarget();
+    return Object.assign(list, {
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    });
+  };
 });
 const roots: { unmount: () => void }[] = [];
 afterEach(() => {
