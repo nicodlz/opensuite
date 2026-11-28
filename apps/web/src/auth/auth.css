@@ -19,3 +19,66 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Sign-in in Esuno's black and white. */
+.auth-page.esuno-mono {
+  min-height: 100dvh;
+  padding: calc(24px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+}
+.auth-page.esuno-mono .auth-card {
+  padding: 40px;
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  box-shadow: none;
+}
+.auth-page.esuno-mono .brand {
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.auth-page.esuno-mono .brand-mark {
+  width: 40px;
+  height: 40px;
+  padding: 7px;
+  border-radius: 12px;
+  background: #0f1419;
+  filter: grayscale(1);
+}
+.auth-page.esuno-mono h1 {
+  margin: 32px 0 8px;
+  font-size: 28px;
+  font-weight: 600;
+}
+.auth-page.esuno-mono .auth-card > p {
+  color: var(--muted);
+}
+.auth-page.esuno-mono .auth-form > .button-primary {
+  width: 100%;
+  min-height: 48px;
+}
+.auth-page.esuno-mono .auth-link {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-page.esuno-mono .auth-hint {
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .auth-page.esuno-mono {
+    place-items: start center;
+  }
+  .auth-page.esuno-mono .auth-card {
+    padding: 24px 8px;
+    border: 0;
+  }
+}

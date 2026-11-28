@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Icon } from "../ui/icons.tsx";
 import { CalendarActions } from "./calendar-actions.tsx";
 import { useCalendarRunner } from "./calendar-runner.ts";
-import { calendarLimits } from "./limits.ts";
+import { calendarLimits, translateLimits } from "./limits.ts";
 import { MigrationLayout } from "./layout.tsx";
 import { MailActions } from "./mail-actions.tsx";
 import {
@@ -51,13 +51,13 @@ type Query = {
 function Counts({ tally }: { tally: Tally }) {
   return (
     <CountList
-      label="Counts"
+      label="Décompte"
       entries={[
-        ["Imported", tally.imported],
-        ["Skipped as already present", tally.skipped],
-        ["Uncertain", tally.uncertain],
-        ["Failed", tally.failed],
-        ["Remaining", tally.remaining],
+        ["importés", tally.imported],
+        ["ignorés car déjà présents", tally.skipped],
+        ["incertains", tally.uncertain],
+        ["en échec", tally.failed],
+        ["restants", tally.remaining],
       ]}
     />
   );
@@ -80,10 +80,10 @@ function JobFrame({
     <MigrationLayout
       title={title}
       heading={title}
-      subtitle="Progress is kept on the server: you can leave this page and come back."
+      subtitle="La progression est conservée sur le serveur : vous pouvez quitter cette page et revenir plus tard."
     >
       <Link to="/settings/migration" className="migration-back">
-        <Icon name="back" /> All migrations
+        <Icon name="back" /> Toutes les migrations
       </Link>
       {query.isError && (
         <ProblemNotice
@@ -92,7 +92,7 @@ function JobFrame({
           onRetry={() => void query.refetch()}
         />
       )}
-      {!loaded && !query.isError && <p>Loading the migration…</p>}
+      {!loaded && !query.isError && <p>Chargement de la migration…</p>}
       {loaded && <JobDetails jobId={jobId} loaded={loaded} />}
     </MigrationLayout>
   );
@@ -102,14 +102,14 @@ function JobDetails({ jobId, loaded }: { jobId: string; loaded: Loaded }) {
   const { phase, tally, unit, rows } = loaded;
   return (
     <>
-      <section className="dependency-card migration-status" aria-label="Status">
+      <section className="dependency-card migration-status" aria-label="État">
         <output className="migration-status-head">
           <StatusBadge phase={phase} />
         </output>
         <p>{outcomeSentence(phase, tally, unit)}</p>
         {phase !== "preview" && (
           <ProgressBar
-            label="Progress"
+            label="Progression"
             done={tally.total - tally.remaining}
             total={tally.total}
           />
@@ -125,30 +125,30 @@ function JobDetails({ jobId, loaded }: { jobId: string; loaded: Loaded }) {
       </section>
       {loaded.credential && (
         <section className="dependency-card" aria-labelledby="credential">
-          <h2 id="credential">Source password</h2>
+          <h2 id="credential">Mot de passe de la source</h2>
           <p>{loaded.credential}</p>
           <p className="migration-muted">
-            Remove the app password at your provider once you no longer need it.
+            Supprimez le mot de passe d’application chez votre fournisseur dès que vous n’en avez plus besoin.
           </p>
         </section>
       )}
       <section className="migration-section" aria-labelledby="report">
         <div className="migration-report-head">
-          <h2 id="report">Report</h2>
+          <h2 id="report">Rapport</h2>
           <DownloadReport
             fileName={`migration-${jobId}.csv`}
             heading={[
               ["Migration", loaded.title],
-              ["Status", phaseLabels[phase]],
-              ["Summary", outcomeSentence(phase, tally, unit)],
+              ["État", phaseLabels[phase]],
+              ["Résumé", outcomeSentence(phase, tally, unit)],
             ]}
             rows={rows}
           />
         </div>
-        <ReportTable rows={rows} label={`${loaded.title} report`} />
+        <ReportTable rows={rows} label={`Rapport : ${loaded.title}`} />
       </section>
       <details className="migration-limits-details">
-        <summary>Limits of this migration</summary>
+        <summary>Limites de cette migration</summary>
         <ul className="migration-limits">
           {loaded.limitations.map((limit) => (
             <li key={limit}>{limit}</li>
@@ -165,10 +165,10 @@ function MailJob({ kind, jobId }: { kind: "mail" | "direct"; jobId: string }) {
   const direct = report && "source" in report ? report : undefined;
   const title =
     kind === "mail"
-      ? "Mail archive import"
+      ? "Importation d’une archive de messagerie"
       : direct?.source === "gmail"
-        ? "Gmail import"
-        : "IMAP import";
+        ? "Importation Gmail"
+        : "Importation IMAP";
   const loaded: Loaded | undefined = report && {
     title,
     phase: mailPhase(report),
@@ -176,12 +176,12 @@ function MailJob({ kind, jobId }: { kind: "mail" | "direct"; jobId: string }) {
     unit: "message",
     rows: mailRows(report),
     error: report.error,
-    limitations: report.limitations,
+    limitations: translateLimits(report.limitations),
     actions: <MailActions kind={kind} report={report} />,
     credential: direct && credentialState(direct),
     note:
       direct && !direct.inventoryReady && !report.error
-        ? "Connecting to the source and listing its messages…"
+        ? "Connexion à la source et inventaire de ses messages…"
         : undefined,
   };
   return (
@@ -189,7 +189,7 @@ function MailJob({ kind, jobId }: { kind: "mail" | "direct"; jobId: string }) {
       jobId={jobId}
       query={query}
       loaded={loaded}
-      fallbackTitle={kind === "mail" ? "Mail archive import" : "Mail import"}
+      fallbackTitle={kind === "mail" ? "Importation d’une archive de messagerie" : "Importation d’e-mails"}
     />
   );
 }
@@ -199,7 +199,7 @@ function CalendarJob({ jobId }: { jobId: string }) {
   const runner = useCalendarRunner(jobId);
   const job = query.data;
   const loaded: Loaded | undefined = job && {
-    title: "Calendar import",
+    title: "Importation d’agenda",
     phase: runner.running ? "running" : calendarPhase(job),
     tally: calendarTally(job),
     unit: "event",
@@ -207,7 +207,7 @@ function CalendarJob({ jobId }: { jobId: string }) {
     error: null,
     limitations: [
       ...calendarLimits,
-      "Events already present are recognised by their identifier and skipped; conflicting and invalid events are not imported.",
+      "Les événements déjà présents sont reconnus grâce à leur identifiant et ignorés ; les événements en conflit ou non valides ne sont pas importés.",
     ],
     actions: <CalendarActions job={job} runner={runner} />,
   };
@@ -216,7 +216,7 @@ function CalendarJob({ jobId }: { jobId: string }) {
       jobId={jobId}
       query={query}
       loaded={loaded}
-      fallbackTitle="Calendar import"
+      fallbackTitle="Importation d’agenda"
     />
   );
 }
@@ -234,10 +234,10 @@ export function MigrationJobPage() {
   return (
     <MigrationLayout
       title="Migration"
-      heading="Migration not found"
-      subtitle="This address does not name a migration."
+      heading="Migration introuvable"
+      subtitle="Cette adresse ne correspond à aucune migration."
     >
-      <Link to="/settings/migration">All migrations</Link>
+      <Link to="/settings/migration">Toutes les migrations</Link>
     </MigrationLayout>
   );
 }

@@ -9,7 +9,7 @@ import { domainsClient } from "../domains/client.ts";
 import { accountId, mailClient } from "../mail/client.ts";
 import { Button } from "../ui/button.tsx";
 import { meQuery, setupClient } from "./client.ts";
-import { dkimStatus, formatAge, stepStatuses } from "./model.ts";
+import { dkimStatus, formatAge, statusLabel, stepStatuses } from "./model.ts";
 import {
   CreateUserForm,
   DomainForm,
@@ -19,18 +19,22 @@ import {
 // Vite injects the stylesheet.
 // oxlint-disable-next-line import/no-unassigned-import
 import "./setup.css";
+// oxlint-disable-next-line import/no-unassigned-import
+import "../shell/settings.css";
+// oxlint-disable-next-line import/no-unassigned-import
+import "../ui/mono.css";
 
 const titles = [
-  "System check",
-  "Mail domain",
-  "Outbound relay",
-  "Create users",
-  "Finish",
+  "Vérification du système",
+  "Domaine de messagerie",
+  "Relais sortant",
+  "Création des utilisateurs",
+  "Terminer",
 ];
 const labels = {
-  ready: "Ready",
-  attention: "Needs attention",
-  unknown: "Unavailable",
+  ready: "Prêt",
+  attention: "Action requise",
+  unknown: "Indisponible",
 };
 function initialStep() {
   const value = Number(sessionStorage.getItem("opensuite-setup-step"));
@@ -42,8 +46,8 @@ function initialStep() {
 function createUserBlocker(loaded: boolean, failed: boolean) {
   if (loaded) return null;
   return failed
-    ? "Unavailable while the system check cannot be loaded."
-    : "Available once the system check has loaded.";
+    ? "Indisponible tant que la vérification du système ne peut pas être chargée."
+    : "Disponible une fois la vérification du système chargée.";
 }
 export function SetupPage() {
   const queryClient = useQueryClient();
@@ -90,12 +94,12 @@ export function SetupPage() {
   const add = useMutation({
     mutationFn: (value: string) => domainsClient.add({ name: value }),
     onSuccess: async () => {
-      setMessage("Domain added. Publish the records below.");
+      setMessage("Domaine ajouté. Publiez les enregistrements ci-dessous.");
       await refreshDomains();
     },
     onError: async () => {
       setMessage(
-        "Domain setup did not finish. Reconcile any partial setup before retrying.",
+        "La configuration du domaine n’a pas abouti. Corrigez toute configuration partielle avant de réessayer.",
       );
       await refreshDomains();
     },
@@ -103,11 +107,11 @@ export function SetupPage() {
   const recheck = useMutation({
     mutationFn: (id: string) => domainsClient.recheck({ domainId: id }),
     onSuccess: async () => {
-      setMessage("DNS check completed.");
+      setMessage("Vérification DNS terminée.");
       await refreshDomains();
     },
     onError: () =>
-      setMessage("DNS check failed. Try again after investigating."),
+      setMessage("La vérification DNS a échoué. Réessayez après analyse."),
   });
   const linkAdmin = useMutation({
     mutationFn: async () => {
@@ -122,12 +126,12 @@ export function SetupPage() {
       });
     },
     onSuccess: async () => {
-      setMessage("Administrator address registered for inbound routing.");
+      setMessage("Adresse de l’administrateur enregistrée pour la réception.");
       await refreshDomains();
     },
     onError: async () => {
       setMessage(
-        "Address registration failed. Reconcile any partial setup before retrying.",
+        "L’enregistrement de l’adresse a échoué. Corrigez toute configuration partielle avant de réessayer.",
       );
       await refreshDomains();
     },
@@ -136,12 +140,12 @@ export function SetupPage() {
     mutationFn: (user: { email: string; name: string; password: string }) =>
       setupClient.createUser(user),
     onSuccess: async () => {
-      setMessage("User created. Share the initial password securely.");
+      setMessage("Utilisateur créé. Transmettez le mot de passe initial de façon sécurisée.");
       await queryClient.invalidateQueries({ queryKey: ["setup-users"] });
     },
     onError: () => {
       setMessage(
-        "User creation did not finish. Check for an existing or partially provisioned account before retrying.",
+        "La création de l’utilisateur n’a pas abouti. Vérifiez s’il existe un compte déjà créé ou partiellement configuré avant de réessayer.",
       );
     },
   });
@@ -153,9 +157,9 @@ export function SetupPage() {
           to: [{ email: recipient }],
           cc: [],
           bcc: [],
-          subject: "Esuno outbound test",
-          textBody: "This is a test message from Esuno setup.",
-          htmlBody: "<p>This is a test message from Esuno setup.</p>",
+          subject: "Test d’envoi Esuno",
+          textBody: "Ceci est un message de test envoyé depuis la configuration d’Esuno.",
+          htmlBody: "<p>Ceci est un message de test envoyé depuis la configuration d’Esuno.</p>",
           attachmentBlobIds: [],
           references: [],
         },
@@ -165,46 +169,42 @@ export function SetupPage() {
     onSuccess: () => {
       setSent(true);
       setMessage(
-        "Test message submitted to the mail queue. Confirm delivery separately.",
+        "Message de test placé dans la file d’envoi. Confirmez sa remise séparément.",
       );
     },
     onError: () =>
       setMessage(
-        "Test submission failed or its result is unknown. Check your drafts and queue before retrying.",
+        "L’envoi du test a échoué ou son résultat est inconnu. Vérifiez vos brouillons et la file d’envoi avant de réessayer.",
       ),
   });
   if (me.isPending)
     return (
-      <div className="content-wrap">
-        <h1>Setup wizard</h1>
-        <p>Checking administrator access…</p>
+      <div className="settings-page esuno-mono">
+        <h1>Assistant de configuration</h1>
+        <p>Vérification de l’accès administrateur…</p>
       </div>
     );
   if (!authorized)
     return (
-      <div className="content-wrap">
-        <h1>Setup wizard</h1>
+      <div className="settings-page esuno-mono">
+        <h1>Assistant de configuration</h1>
         <p role="alert">
-          Administrator access is required. Sign in with an administrator
-          account to continue.
+          Un accès administrateur est nécessaire. Connectez-vous avec un compte
+          administrateur pour continuer.
         </p>
       </div>
     );
   return (
-    <div className="content-wrap setup-page">
-      <div className="page-breadcrumb">
-        ADMINISTRATION <span>/</span> SETUP
-      </div>
-      <div className="page-header">
+    <div className="settings-page esuno-mono setup-page">
+      <header className="settings-header">
         <div>
-          <p className="eyebrow">GET STARTED</p>
-          <h1>Setup wizard</h1>
-          <p className="page-subtitle">
-            Bring your installation online, one step at a time.
+          <h1>Assistant de configuration</h1>
+          <p className="settings-subtitle">
+            Mettez votre installation en service, une étape à la fois.
           </p>
         </div>
-      </div>
-      <nav aria-label="Setup steps" className="setup-steps">
+      </header>
+      <nav aria-label="Étapes de la configuration" className="setup-steps">
         <ol>
           {titles.map((title, index) => (
             <li key={title}>
@@ -216,7 +216,7 @@ export function SetupPage() {
                 <span>
                   {index + 1}. {title}
                 </span>
-                <small>{steps[index]}</small>
+                <small>{statusLabel[steps[index] ?? "Unknown"]}</small>
               </button>
             </li>
           ))}
@@ -226,34 +226,34 @@ export function SetupPage() {
         className="dependency-card setup-panel"
         aria-labelledby="setup-title"
       >
-        <p className="eyebrow">STEP {step + 1} OF 5</p>
+        <p className="eyebrow">Étape {step + 1} sur 5</p>
         <h2 id="setup-title">{titles[step]}</h2>
         {step === 0 && (
           <>
             <p>
-              Checks use the API and Drive readiness probes. A missing signal is
-              shown as unavailable.
+              Les vérifications utilisent les sondes de disponibilité de l’API et
+              de Drive. Un signal absent est indiqué comme indisponible.
             </p>
             <ul className="setup-checks">
               <li>
                 <span>API</span>
                 <strong>
                   {status.isError
-                    ? "Unavailable"
+                    ? "Indisponible"
                     : status.isPending
-                      ? "Checking"
-                      : "Ready"}
+                      ? "Vérification"
+                      : "Prêt"}
                 </strong>
               </li>
               {status.data &&
                 (
                   [
-                    ["Database", status.data.database],
+                    ["Base de données", status.data.database],
                     ["Stalwart", status.data.stalwart],
                     ["Drive", status.data.drive],
-                    ["Drive object storage", status.data.objectStorage],
-                    ["SES relay configuration", status.data.relay],
-                    ["Backup marker", status.data.backup],
+                    ["Stockage objet de Drive", status.data.objectStorage],
+                    ["Configuration du relais SES", status.data.relay],
+                    ["Marqueur de sauvegarde", status.data.backup],
                   ] satisfies [string, keyof typeof labels][]
                 ).map(([label, state]) => (
                   <li key={label}>
@@ -262,26 +262,28 @@ export function SetupPage() {
                   </li>
                 ))}
             </ul>
-            {status.isPending && <p>Checking dependencies…</p>}
+            {status.isPending && <p>Vérification des dépendances…</p>}
             {status.isError && (
-              <p role="alert">Dependency checks are unavailable.</p>
+              <p role="alert">Les vérifications des dépendances sont indisponibles.</p>
             )}
             {status.data?.backupAgeSeconds !== null &&
               status.data?.backupAgeSeconds !== undefined && (
                 <p>
-                  Last success marker: {formatAge(status.data.backupAgeSeconds)}
-                  . A marker does not verify a restore.
+                  Dernier marqueur de réussite :{" "}
+                  {formatAge(status.data.backupAgeSeconds)}. Un marqueur ne
+                  prouve pas qu’une restauration fonctionne.
                 </p>
               )}
             <p>
-              Object storage reflects Drive’s bucket check; check mail blob
-              storage separately. <a href={backupDoc}>Backup and recovery</a>
+              Le stockage objet reflète la vérification du compartiment de Drive ;
+              vérifiez séparément le stockage des e-mails.{" "}
+              <a href={backupDoc}>Sauvegarde et restauration</a>
             </p>
             {status.data?.backup === "unknown" && (
               <p>
-                Backup freshness requires the observer’s marker directory to be
-                mounted read-only in the API and SETUP_BACKUP_MARKER to name the
-                marker file.
+                La fraîcheur des sauvegardes nécessite que le répertoire de
+                marqueurs de l’observateur soit monté en lecture seule dans l’API
+                et que SETUP_BACKUP_MARKER désigne le fichier marqueur.
               </p>
             )}
             <Button
@@ -289,27 +291,31 @@ export function SetupPage() {
               onClick={() => void status.refetch()}
               disabled={status.isFetching}
             >
-              Refresh checks
+              Relancer les vérifications
             </Button>
           </>
         )}
         {step === 1 && (
           <>
             <p>
-              Add a domain and copy its DNS records to your DNS provider. This
-              wizard never writes DNS. Merge SPF with your existing policy.
+              Ajoutez un domaine et recopiez ses enregistrements DNS chez votre
+              fournisseur DNS. Cet assistant ne modifie jamais le DNS. Fusionnez
+              SPF avec votre politique existante.
             </p>
             <p>
-              <strong>MX switching is a manual, owner-approved cutover.</strong>{" "}
-              Record the current routes and validate mail flow before switching.
-              See{" "}
+              <strong>
+                Le basculement des MX est une opération manuelle validée par le
+                propriétaire.
+              </strong>{" "}
+              Notez les routes actuelles et validez le flux de messagerie avant de
+              basculer. Voir{" "}
               <a href={`${domainDoc}#removal-and-recovery`}>
-                domain rollback and recovery
+                retour arrière et restauration du domaine
               </a>
               .
             </p>
-            {domains.isPending && <p>Loading domains…</p>}
-            {domains.isError && <p role="alert">Unable to load domains.</p>}
+            {domains.isPending && <p>Chargement des domaines…</p>}
+            {domains.isError && <p role="alert">Impossible de charger les domaines.</p>}
             {!domain && !domains.isPending && !domains.isError && (
               <DomainForm
                 busy={add.isPending}
@@ -332,28 +338,29 @@ export function SetupPage() {
                       address.userId === me.data.id && !address.isAlias,
                   ) ? (
                     <p>
-                      Administrator address is registered for inbound routing.
+                      L’adresse de l’administrateur est enregistrée pour la
+                      réception.
                     </p>
                   ) : (
                     <>
                       <p>
-                        Register your administrator mailbox address for inbound
-                        routing.
+                        Enregistrez l’adresse de votre boîte d’administrateur pour
+                        la réception.
                       </p>
                       <Button
                         variant="secondary"
                         disabled={linkAdmin.isPending}
                         onClick={() => linkAdmin.mutate()}
                       >
-                        Register administrator address
+                        Enregistrer l’adresse de l’administrateur
                       </Button>
                     </>
                   ))}
                 <p>
-                  Status: {domain.status} ·{" "}
+                  État : {domain.status} ·{" "}
                   {domain.checkedAt
-                    ? `Checked ${new Date(domain.checkedAt).toLocaleString()}`
-                    : "Not checked yet"}
+                    ? `Vérifié le ${new Date(domain.checkedAt).toLocaleString("fr-FR")}`
+                    : "Pas encore vérifié"}
                 </p>
                 <div className="domain-records">
                   {domain.records.map((record) => (
@@ -365,43 +372,43 @@ export function SetupPage() {
                         {record.type} · {record.status}
                         {record.priority === undefined
                           ? ""
-                          : ` · Priority ${record.priority}`}
+                          : ` · Priorité ${record.priority}`}
                       </strong>
                       <div>
-                        Name: <code>{record.name}</code>
+                        Nom : <code className="selectable">{record.name}</code>
                       </div>
                       <div>
-                        Value: <code>{record.value}</code>
+                        Valeur : <code className="selectable">{record.value}</code>
                       </div>
                       <Button
                         variant="ghost"
                         size="small"
                         onClick={() =>
                           void navigator.clipboard.writeText(record.name).then(
-                            () => setMessage("Record name copied."),
+                            () => setMessage("Nom de l’enregistrement copié."),
                             () =>
                               setMessage(
-                                "Copy failed. Select the name to copy it.",
+                                "Copie impossible. Sélectionnez le nom pour le copier.",
                               ),
                           )
                         }
                       >
-                        Copy name for {record.name}
+                        Copier le nom de {record.name}
                       </Button>
                       <Button
                         variant="ghost"
                         size="small"
                         onClick={() =>
                           void navigator.clipboard.writeText(record.value).then(
-                            () => setMessage("Record value copied."),
+                            () => setMessage("Valeur de l’enregistrement copiée."),
                             () =>
                               setMessage(
-                                "Copy failed. Select the value to copy it.",
+                                "Copie impossible. Sélectionnez la valeur pour la copier.",
                               ),
                           )
                         }
                       >
-                        Copy value for {record.name}
+                        Copier la valeur de {record.name}
                       </Button>
                     </article>
                   ))}
@@ -412,7 +419,7 @@ export function SetupPage() {
                     onClick={() => recheck.mutate(domain.id)}
                     disabled={recheck.isPending}
                   >
-                    Recheck DNS
+                    Revérifier le DNS
                   </Button>
                 </div>
               </>
@@ -422,17 +429,17 @@ export function SetupPage() {
         {step === 2 && (
           <>
             <p>
-              SES relay:{" "}
+              Relais SES :{" "}
               <strong>
-                {status.data ? labels[status.data.relay] : "Unavailable"}
+                {status.data ? labels[status.data.relay] : "Indisponible"}
               </strong>
-              . DKIM DNS: <strong>{dkimStatus(domain)}</strong>.
+              . DNS DKIM : <strong>{statusLabel[dkimStatus(domain)]}</strong>.
             </p>
             <p>
-              Relay status uses the domain provider’s management connection and
-              checks stored settings; it does not prove credentials, active
-              delivery or DKIM alignment.{" "}
-              <a href={outboundDoc}>Outbound setup and rollback</a>
+              L’état du relais utilise la connexion de gestion du fournisseur et
+              contrôle les réglages enregistrés ; il ne prouve ni les
+              identifiants, ni la remise effective, ni l’alignement DKIM.{" "}
+              <a href={outboundDoc}>Configuration de l’envoi et retour arrière</a>
             </p>
             <TestMessageForm
               busy={send.isPending}
@@ -441,22 +448,24 @@ export function SetupPage() {
               onSend={(recipient) => send.mutate(recipient)}
             />
             <p>
-              Submission queues a message from your own mailbox; confirm receipt
-              and inspect delivery failures separately.
+              L’envoi place un message de votre propre boîte dans la file
+              d’attente ; confirmez sa réception et examinez séparément les échecs
+              de remise.
             </p>
           </>
         )}
         {step === 3 && (
           <>
             <p>
-              Create an account with an initial password. The address must be in
-              a managed domain:{" "}
+              Créez un compte avec un mot de passe initial. L’adresse doit
+              appartenir à un domaine géré :{" "}
               <strong>
                 {managedDomains.length > 0
                   ? managedDomains.join(", ")
-                  : (status.data?.mailDomain ?? "the configured MAIL_DOMAIN")}
+                  : (status.data?.mailDomain ?? "le MAIL_DOMAIN configuré")}
               </strong>
-              . Add a domain first to use it. Public sign-up remains disabled.
+              . Ajoutez d’abord un domaine pour l’utiliser. L’inscription publique
+              reste désactivée.
             </p>
             <CreateUserForm
               managedDomains={managedDomains}
@@ -476,37 +485,37 @@ export function SetupPage() {
             />
             {users.data && (
               <p>
-                {users.data.length} active account
-                {users.data.length === 1 ? "" : "s"}, including administrators.
+                {users.data.length} compte{users.data.length === 1 ? "" : "s"}{" "}
+                actif{users.data.length === 1 ? "" : "s"}, administrateurs compris.
               </p>
             )}
-            {users.isError && <p role="alert">Unable to load accounts.</p>}
+            {users.isError && <p role="alert">Impossible de charger les comptes.</p>}
           </>
         )}
         {step === 4 && (
           <>
             <p>
-              Review the current status before using the suite. Unknown and
-              pending checks still need attention.
+              Vérifiez l’état actuel avant d’utiliser la suite. Les vérifications
+              inconnues ou à faire demandent encore votre attention.
             </p>
             <ul className="setup-checks">
               {titles.slice(0, 4).map((title, index) => (
                 <li key={title}>
                   <span>{title}</span>
-                  <strong>{steps[index]}</strong>
+                  <strong>{statusLabel[steps[index] ?? "Unknown"]}</strong>
                 </li>
               ))}
             </ul>
             <p>
-              Test inbound delivery and confirm your backup and recovery plan
-              before production cutover.
+              Testez la réception et validez votre plan de sauvegarde et de
+              restauration avant la mise en production.
             </p>
             <div className="setup-links">
-              <a href="/mail">Open Mail</a>
-              <a href="/drive">Open Drive</a>
-              <a href={developmentDoc}>Development and installation docs</a>
-              <a href={domainDoc}>Domain operations</a>
-              <a href={backupDoc}>Backup and recovery</a>
+              <a href="/mail">Ouvrir Mail</a>
+              <a href="/drive">Ouvrir Drive</a>
+              <a href={developmentDoc}>Documentation d’installation</a>
+              <a href={domainDoc}>Gestion des domaines</a>
+              <a href={backupDoc}>Sauvegarde et restauration</a>
             </div>
           </>
         )}
@@ -514,11 +523,11 @@ export function SetupPage() {
         <div className="setup-navigation">
           {step > 0 && (
             <Button variant="secondary" onClick={() => changeStep(step - 1)}>
-              Previous
+              Précédent
             </Button>
           )}
           {step < 4 && (
-            <Button onClick={() => changeStep(step + 1)}>Continue</Button>
+            <Button onClick={() => changeStep(step + 1)}>Continuer</Button>
           )}
         </div>
       </section>

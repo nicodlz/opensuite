@@ -2,17 +2,18 @@ import * as React from "react";
 import { SidebarLink } from "./app-shell.tsx";
 
 const pages = [
-  { to: "/settings/addresses", icon: "mail", label: "Addresses" },
-  { to: "/settings/billing", icon: "settings", label: "Plan & storage" },
+  { to: "/settings/addresses", icon: "mail", label: "Adresses" },
+  { to: "/settings/billing", icon: "settings", label: "Forfait et stockage" },
   { to: "/settings/migration", icon: "upload", label: "Migration" },
+  { to: "/settings/export", icon: "download", label: "Exporter mes données" },
 ] as const;
-type SettingsPage = (typeof pages)[number]["to"];
+export type SettingsPage = (typeof pages)[number]["to"];
 
-/** Sidebar shared by the workspace settings pages. */
+/** Sidebar shared by the account settings pages. */
 export function SettingsNav({ current }: { current: SettingsPage }) {
   return (
-    <>
-      <p className="shell-nav-heading">Workspace settings</p>
+    <nav aria-label="Paramètres">
+      <p className="shell-nav-heading">Paramètres du compte</p>
       {pages.map((page) => (
         <SidebarLink
           key={page.to}
@@ -22,6 +23,6 @@ export function SettingsNav({ current }: { current: SettingsPage }) {
           active={page.to === current}
         />
       ))}
-    </>
+    </nav>
   );
 }

@@ -1,9 +1,16 @@
 import * as React from "react";
 import { useState } from "react";
-import { AdminShell } from "../shell/admin-shell.tsx";
-import { ContactsSelection } from "./contacts-selection.tsx";
-import { MailSelection } from "./mail-selection.tsx";
+import { activeLayout, productHref } from "../origins.ts";
+import { SettingsFrame } from "../shell/settings-frame.tsx";
+import { Button } from "../ui/button.tsx";
+import { Glyph } from "../ui/glyphs.tsx";
+import { ContactsExport } from "./contacts-selection.tsx";
 import { downloadPortable } from "./download.ts";
+import { MailSelection } from "./mail-selection.tsx";
+// oxlint-disable-next-line import/no-unassigned-import
+import "./export.css";
+
+/** Download mail, calendars and contacts in open formats. */
 export function ExportPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -13,47 +20,55 @@ export function ExportPage() {
     try {
       setNotice(await downloadPortable(format, ids));
     } catch {
-      setNotice("Export failed. Please try again.");
+      setNotice("L’exportation a échoué. Réessayez.");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <AdminShell>
-      <div className="p-6">
-        <h1>Export your data</h1>
-        <MailSelection
-          busy={busy}
-          setBusy={setBusy}
-          setNotice={setNotice}
-          onExport={(format, ids) => void run(format, ids)}
-        />
-        <section aria-labelledby="calendar-export-heading">
-          <h2 id="calendar-export-heading">Calendar</h2>
-          <p>
-            Download all calendars as iCalendar, including available time zones
-            and recurring events.
+    <SettingsFrame
+      current="/settings/export"
+      title="Exporter mes données"
+      subtitle="Téléchargez vos e-mails, agendas et contacts dans des formats ouverts, lisibles par d’autres services."
+    >
+      <output className="export-status" aria-live="polite">
+        {busy ? "Préparation de l’exportation…" : notice}
+      </output>
+      <MailSelection
+        busy={busy}
+        setBusy={setBusy}
+        setNotice={setNotice}
+        onExport={(format, ids) => void run(format, ids)}
+      />
+      <section className="settings-card export-card" aria-labelledby="calendar-export-heading">
+        <span className="export-icon">
+          <Glyph name="clock" />
+        </span>
+        <div>
+          <h2 id="calendar-export-heading">Agenda</h2>
+          <p className="settings-muted">
+            Tous vos agendas au format iCalendar (.ics), fuseaux horaires et événements récurrents compris.
           </p>
-          <button type="button" disabled={busy} onClick={() => void run("ics")}>
-            Download ICS
-          </button>
-        </section>
-        <ContactsSelection
-          busy={busy}
-          setBusy={setBusy}
-          setNotice={setNotice}
-        />
-        <section aria-labelledby="drive-export-heading">
+        </div>
+        <Button variant="secondary" disabled={busy} onClick={() => void run("ics")}>
+          <Glyph name="download" size={18} /> Télécharger (.ics)
+        </Button>
+      </section>
+      <ContactsExport setNotice={setNotice} />
+      <section className="settings-card export-card" aria-labelledby="drive-export-heading">
+        <span className="export-icon">
+          <Glyph name="folder" />
+        </span>
+        <div>
           <h2 id="drive-export-heading">Drive</h2>
-          <p>
-            Select files or folders in <a href="/drive">Drive</a> and use
-            Download ZIP.
+          <p className="settings-muted">
+            Sélectionnez des fichiers ou des dossiers dans Drive, puis choisissez « Télécharger (ZIP) ».
           </p>
-        </section>
-        <output aria-live="polite">
-          {busy ? "Preparing export…" : notice}
-        </output>
-      </div>
-    </AdminShell>
+        </div>
+        <Button asChild variant="secondary">
+          <a href={productHref(activeLayout(), "drive")}>Ouvrir Drive</a>
+        </Button>
+      </section>
+    </SettingsFrame>
   );
 }

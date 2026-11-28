@@ -1,7 +1,4 @@
-import type {
-  contactsContract,
-  portableExportContract,
-} from "@opensuite/contracts";
+import type { portableExportContract } from "@opensuite/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 
 const subjects: Record<string, string> = {
@@ -54,35 +51,5 @@ export const portableFixture: ContractRouterClient<
           : ["Example data only."],
       failures,
     });
-  },
-};
-
-export const contactsFixture: Pick<
-  ContractRouterClient<typeof contactsContract>,
-  "list" | "export"
-> = {
-  list(input) {
-    const position = input.position ?? 0;
-    const sample = {
-      id: "sample-contact",
-      name: "Maya Chen",
-      emails: ["maya@example.test"],
-      addressBookIds: ["sample-book"],
-    };
-    const matches = sample.name
-      .toLowerCase()
-      .includes((input.query ?? "").toLowerCase());
-    return Promise.resolve({
-      contacts: matches && position === 0 ? [sample] : [],
-      position,
-      total: matches ? 1 : 0,
-      state: "sample",
-    });
-  },
-  export(input) {
-    const vcard = input.ids.includes("sample-contact")
-      ? "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Maya Chen\r\nEMAIL:maya@example.test\r\nEND:VCARD\r\n"
-      : "";
-    return Promise.resolve({ vcard, warnings: ["Example data only."] });
   },
 };

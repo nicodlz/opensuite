@@ -1,114 +1,50 @@
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { accountId, contactsClient } from "./client.ts";
-import { save, toggleId } from "./download.ts";
-type Props = {
-  busy: boolean;
-  setBusy: (value: boolean) => void;
-  setNotice: (value: string) => void;
-};
-function useContacts(props: Props) {
-  const [rows, setRows] = useState<{ id: string; name: string }[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [position, setPosition] = useState(0);
-  const [total, setTotal] = useState(0);
-  async function load(page = 0) {
-    props.setBusy(true);
-    try {
-      const result = await contactsClient.list({
-        accountId,
-        query: "",
-        position: page,
-        limit: 100,
-      });
-      setRows(
-        result.contacts.map((contact) => ({
-          id: contact.id,
-          name: contact.name || "Unnamed contact",
-        })),
-      );
-      setPosition(page);
-      setTotal(result.total);
-      props.setNotice(`Showing ${String(result.contacts.length)} contacts.`);
-    } catch {
-      props.setNotice("Could not load contacts.");
-    } finally {
-      props.setBusy(false);
-    }
-  }
-  async function download() {
-    props.setBusy(true);
-    try {
-      const result = await contactsClient.export({ accountId, ids: selected });
-      save(result.vcard, "text/vcard", "contacts.vcf");
-      props.setNotice(["Contacts exported.", ...result.warnings].join(" "));
-    } catch {
-      props.setNotice("Could not export contacts.");
-    } finally {
-      props.setBusy(false);
-    }
-  }
-  const toggle = (id: string) =>
-    setSelected((previous) => toggleId(previous, id));
-  return { rows, selected, position, total, load, download, toggle };
-}
-export function ContactsSelection(props: Props) {
-  const contacts = useContacts(props);
+import { useContactActions } from "../contacts/actions.ts";
+import { useContactsClient } from "../contacts/clients.tsx";
+import { contactsQuery } from "../contacts/queries.ts";
+import { activeLayout, hubHref } from "../origins.ts";
+import { Button } from "../ui/button.tsx";
+import { Glyph } from "../ui/glyphs.tsx";
+
+/** Every contact as one vCard file; a choice of contacts is made in Contacts. */
+export function ContactsExport({ setNotice }: { setNotice: (value: string) => void }) {
+  const client = useContactsClient();
+  const contacts = useQuery(contactsQuery(client));
+  const actions = useContactActions();
+  const [busy, setBusy] = useState(false);
+  const total = contacts.data?.contacts.length ?? 0;
   return (
-    <section aria-labelledby="contacts-export-heading">
-      <h2 id="contacts-export-heading">Contacts</h2>
-      <button
-        type="button"
-        disabled={props.busy}
-        onClick={() => void contacts.load()}
+    <section className="settings-card export-card" aria-labelledby="contacts-export-heading">
+      <span className="export-icon">
+        <Glyph name="person" />
+      </span>
+      <div>
+        <h2 id="contacts-export-heading">Contacts</h2>
+        <p className="settings-muted">
+          {contacts.isPending
+            ? "Chargement des contacts…"
+            : contacts.isError
+              ? "Impossible de charger vos contacts pour le moment."
+              : `${total.toLocaleString("fr-FR")} contact(s) au format vCard (.vcf). Pour n’en exporter que certains, sélectionnez-les dans `}
+          {contacts.isSuccess && <a href={hubHref(activeLayout(), "/contacts")}>Contacts</a>}
+          {contacts.isSuccess && "."}
+        </p>
+      </div>
+      <Button
+        variant="secondary"
+        disabled={busy || total === 0}
+        onClick={() => {
+          setBusy(true);
+          void actions
+            .exportContacts(contacts.data?.contacts ?? [])
+            .catch(() => setNotice("Impossible d’exporter les contacts. Réessayez."))
+            .finally(() => setBusy(false));
+        }}
       >
-        Load contacts
-      </button>
-      <fieldset>
-        <legend>Select contacts</legend>
-        {contacts.rows.map((contact) => (
-          <label key={contact.id} style={{ display: "block" }}>
-            <input
-              type="checkbox"
-              checked={contacts.selected.includes(contact.id)}
-              onChange={() => contacts.toggle(contact.id)}
-            />{" "}
-            {contact.name}
-          </label>
-        ))}
-      </fieldset>
-      {contacts.position > 0 && (
-        <button
-          type="button"
-          disabled={props.busy}
-          onClick={() =>
-            void contacts.load(Math.max(0, contacts.position - 100))
-          }
-        >
-          Previous contacts
-        </button>
-      )}
-      {contacts.position + 100 < contacts.total && (
-        <button
-          type="button"
-          disabled={props.busy}
-          onClick={() => void contacts.load(contacts.position + 100)}
-        >
-          Next contacts
-        </button>
-      )}
-      <p>{contacts.selected.length} contacts selected (maximum 100).</p>
-      <button
-        type="button"
-        disabled={
-          props.busy ||
-          !contacts.selected.length ||
-          contacts.selected.length > 100
-        }
-        onClick={() => void contacts.download()}
-      >
-        Download vCard
-      </button>
+        <Glyph name="download" size={18} /> Télécharger (.vcf)
+      </Button>
     </section>
   );
 }

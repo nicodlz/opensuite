@@ -190,7 +190,9 @@ const exportRoute = createRoute({
   component: () => (
     <Protected>
       <Lazy>
-        <ExportPage />
+        <ContactsClientProvider value={contactsClient}>
+          <ExportPage />
+        </ContactsClientProvider>
       </Lazy>
     </Protected>
   ),

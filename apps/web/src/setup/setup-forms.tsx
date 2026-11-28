@@ -55,7 +55,7 @@ export function DomainForm({
     event.preventDefault();
     const parsed = DomainName.safeParse(name);
     if (!parsed.success) {
-      check({ name: "Enter a valid domain name, such as example.com." });
+      check({ name: "Saisissez un nom de domaine valide, par exemple exemple.fr." });
       return;
     }
     check({});
@@ -67,7 +67,7 @@ export function DomainForm({
   return (
     <form ref={form} onSubmit={submit} noValidate>
       <TextField
-        label="Domain name"
+        label="Nom de domaine"
         value={name}
         onChange={(event) => onName(event.target.value)}
         placeholder="example.com"
@@ -75,7 +75,7 @@ export function DomainForm({
       />
       <div className="dialog-actions">
         <Button type="submit" disabled={busy}>
-          Add domain
+          Ajouter le domaine
         </Button>
       </div>
     </form>
@@ -100,7 +100,7 @@ export function TestMessageForm({
       check({
         recipient: SetupEmail.safeParse(recipient).success
           ? undefined
-          : "Enter a valid email address.",
+          : "Saisissez une adresse e-mail valide.",
       })
     )
       onSend(recipient);
@@ -108,7 +108,7 @@ export function TestMessageForm({
   return (
     <form ref={form} onSubmit={submit} noValidate>
       <TextField
-        label="Test recipient"
+        label="Destinataire du test"
         type="email"
         value={recipient}
         onChange={(event) => onRecipient(event.target.value)}
@@ -117,7 +117,7 @@ export function TestMessageForm({
       />
       <div className="dialog-actions">
         <Button type="submit" disabled={busy}>
-          Send test message
+          Envoyer un message de test
         </Button>
       </div>
     </form>
@@ -131,17 +131,17 @@ function userErrors(user: NewUser, managedDomains: string[]) {
   const domain = user.email.toLowerCase().split("@")[1] ?? "";
   return {
     email: !SetupEmail.safeParse(user.email).success
-      ? "Enter a valid email address."
+      ? "Saisissez une adresse e-mail valide."
       : managedDomains.includes(domain)
         ? undefined
         : managedDomains.length > 0
-          ? `Use an address in a managed domain: ${managedDomains.join(", ")}.`
-          : "Add a mail domain first, then use an address in it.",
-    name: user.name.trim() ? undefined : "Enter a display name.",
+          ? `Utilisez une adresse d’un domaine géré : ${managedDomains.join(", ")}.`
+          : "Ajoutez d’abord un domaine de messagerie, puis utilisez une adresse de ce domaine.",
+    name: user.name.trim() ? undefined : "Saisissez un nom d’affichage.",
     password:
       user.password.length >= 12 && user.password.length <= 128
         ? undefined
-        : "Use 12 to 128 characters.",
+        : "Utilisez de 12 à 128 caractères.",
   };
 }
 
@@ -175,23 +175,23 @@ export function CreateUserForm({
   return (
     <form ref={form} onSubmit={submit} noValidate>
       <TextField
-        label="Email address"
+        label="Adresse e-mail"
         type="email"
         value={user.email}
         onChange={(event) => edit("email")(event.target.value)}
         {...errorOf(errors.email)}
       />
       <TextField
-        label="Display name"
+        label="Nom d’affichage"
         value={user.name}
         onChange={(event) => edit("name")(event.target.value)}
         {...errorOf(errors.name)}
       />
       <TextField
-        label="Initial password"
+        label="Mot de passe initial"
         type="password"
         autoComplete="new-password"
-        description="12 to 128 characters. Share it securely."
+        description="De 12 à 128 caractères. Transmettez-le de façon sécurisée."
         value={user.password}
         onChange={(event) => edit("password")(event.target.value)}
         {...errorOf(errors.password)}
@@ -207,7 +207,7 @@ export function CreateUserForm({
           disabled={busy || blocker !== null}
           aria-describedby={blocker ? "setup-create-blocker" : undefined}
         >
-          Create user
+          Créer l’utilisateur
         </Button>
       </div>
     </form>

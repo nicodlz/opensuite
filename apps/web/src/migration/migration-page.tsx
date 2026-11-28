@@ -20,23 +20,25 @@ type Entry = {
   phase: Phase;
   detail: string;
 };
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
   timeStyle: "short",
 });
 const started = (createdAt: string) =>
-  `Started ${dateFormat.format(new Date(createdAt))}`;
+  `Lancée le ${dateFormat.format(new Date(createdAt))}`;
 
 function JobList({
   label,
+  empty,
   query,
   entries,
 }: {
   label: string;
+  empty: string;
   query: Pick<UseQueryResult, "isPending" | "isError" | "error" | "refetch">;
   entries: Entry[] | undefined;
 }) {
-  if (query.isPending && !entries) return <p>Loading {label}…</p>;
+  if (query.isPending && !entries) return <p>Chargement des {label}…</p>;
   return (
     <>
       {query.isError && (
@@ -47,7 +49,7 @@ function JobList({
         />
       )}
       {entries?.length === 0 && (
-        <p className="migration-muted">No {label} yet.</p>
+        <p className="migration-muted">{empty}</p>
       )}
       {entries && entries.length > 0 && (
         <ul className="migration-jobs">
@@ -81,12 +83,12 @@ function useEntries() {
           ...lists.mail.data.jobs.map((job) => ({
             ...job,
             kind: "mail" as const,
-            title: "Mail archive",
+            title: "Archive de messagerie",
           })),
           ...lists.direct.data.jobs.map((job) => ({
             ...job,
             kind: "direct" as const,
-            title: job.source === "gmail" ? "Gmail account" : "IMAP server",
+            title: job.source === "gmail" ? "Compte Gmail" : "Serveur IMAP",
           })),
         ]
           .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -104,9 +106,9 @@ function useEntries() {
     return {
       kind: "calendar",
       id: job.id,
-      title: `Calendar: ${files.join(", ") || "no events"}`,
+      title: `Agenda : ${files.join(", ") || "aucun événement"}`,
       phase: calendarPhase(job),
-      detail: `${String(tally.total - tally.remaining)} of ${String(tally.total)} events processed`,
+      detail: `${String(tally.total - tally.remaining)} sur ${String(tally.total)} événements traités`,
     };
   });
   // Both mail lists make one list: show the first failure, else the wait.
@@ -126,7 +128,7 @@ export function MigrationPage() {
     <Button asChild>
       <Link to="/settings/migration/new">
         <Icon name="plus" />
-        Start a migration
+        Nouvelle migration
       </Link>
     </Button>
   );
@@ -134,24 +136,26 @@ export function MigrationPage() {
     <MigrationLayout
       title="Migration"
       heading="Migration"
-      subtitle="Bring mail and calendars from another service. Your source is only read, never changed."
+      subtitle="Importez vos e-mails et agendas depuis un autre service. La source est seulement lue, jamais modifiée."
       actions={empty ? undefined : start}
     >
       {empty ? (
         <section className="empty-card" aria-labelledby="migration-empty">
-          <h2 id="migration-empty">No migrations yet</h2>
+          <h2 id="migration-empty">Aucune migration pour l’instant</h2>
           <p>
-            Import mail from Gmail, another IMAP server, a Google Takeout, MBOX
-            or EML archive, and events from ICS calendar files.
+            Importez vos e-mails depuis Gmail, un autre serveur IMAP ou une
+            archive Google Takeout, MBOX ou EML, et vos événements depuis des
+            fichiers d’agenda ICS.
           </p>
           {start}
         </section>
       ) : (
         <>
           <section className="migration-section" aria-labelledby="mail-jobs">
-            <h2 id="mail-jobs">Mail</h2>
+            <h2 id="mail-jobs">E-mails</h2>
             <JobList
-              label="mail migrations"
+              label="migrations d’e-mails"
+              empty="Aucune migration d’e-mails pour l’instant."
               query={mailQuery}
               entries={mailJobs}
             />
@@ -160,9 +164,10 @@ export function MigrationPage() {
             className="migration-section"
             aria-labelledby="calendar-jobs"
           >
-            <h2 id="calendar-jobs">Calendar</h2>
+            <h2 id="calendar-jobs">Agenda</h2>
             <JobList
-              label="calendar migrations"
+              label="migrations d’agenda"
+              empty="Aucune migration d’agenda pour l’instant."
               query={lists.calendar}
               entries={calendarJobs}
             />

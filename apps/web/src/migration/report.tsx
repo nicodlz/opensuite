@@ -22,7 +22,7 @@ export function ReportTable({
   const onlyProblems = choice ?? problems.length > 0;
   const filtered = onlyProblems && problems.length > 0;
   const shown = filtered ? problems : rows;
-  if (!rows.length) return <p className="migration-muted">No items yet.</p>;
+  if (!rows.length) return <p className="migration-muted">Aucun élément pour l’instant.</p>;
   return (
     <div className="migration-report">
       {problems.length > 0 && problems.length < rows.length && (
@@ -32,16 +32,16 @@ export function ReportTable({
             checked={onlyProblems}
             onChange={(event) => setChoice(event.target.checked)}
           />
-          Show only the {problems.length} items that need attention
+          Afficher uniquement les {problems.length} éléments qui demandent votre attention
         </label>
       )}
       <div className="migration-table-wrap">
         <table className="migration-table" aria-label={label}>
           <thead>
             <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Status</th>
-              <th scope="col">Details</th>
+              <th scope="col">Élément</th>
+              <th scope="col">État</th>
+              <th scope="col">Détails</th>
             </tr>
           </thead>
           <tbody>
@@ -86,7 +86,7 @@ export function DownloadReport({
   return (
     <Button variant="secondary" size="small" onClick={download}>
       <Icon name="download" />
-      Download report
+      Télécharger le rapport
     </Button>
   );
 }

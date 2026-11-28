@@ -1,11 +1,7 @@
 import * as React from "react";
-import {
-  MAIL_ARCHIVE_LIMIT,
-  MAIL_IMPORT_LIMITATIONS,
-  type CalendarImportJob,
-} from "@opensuite/contracts";
+import { MAIL_ARCHIVE_LIMIT, type CalendarImportJob } from "@opensuite/contracts";
 import { draftLabels, sources, type Draft } from "./draft.ts";
-import { calendarLimits, directLimits, formatSize } from "./limits.ts";
+import { archiveLimits, calendarLimits, directLimits, formatSize } from "./limits.ts";
 import { calendarRows } from "./model.ts";
 import { CountList } from "./parts.tsx";
 import { ReportTable } from "./report.tsx";
@@ -27,16 +23,16 @@ function Summary({ draft }: { draft: Draft }) {
       <dd>{source}</dd>
       {draft.source === "gmail" || draft.source === "imap" ? (
         <>
-          <dt>Account</dt>
+          <dt>Compte</dt>
           <dd>
             {draft.username.trim()}
             {draft.source === "imap" &&
-              ` on ${draft.host.trim()}:${draft.port.trim()}`}
+              ` sur ${draft.host.trim()}:${draft.port.trim()}`}
           </dd>
         </>
       ) : (
         <>
-          <dt>{files.length === 1 ? "File" : "Files"}</dt>
+          <dt>{files.length === 1 ? "Fichier" : "Fichiers"}</dt>
           <dd>
             {files
               .map((file) => `${file.name} (${formatSize(file.size)})`)
@@ -50,7 +46,7 @@ function Summary({ draft }: { draft: Draft }) {
       </dd>
       {labels.length > 0 && (
         <>
-          <dt>Mapped labels</dt>
+          <dt>Libellés associés</dt>
           <dd>
             {labels
               .map(([label, mailboxId]) => `${label} → ${name(mailboxId)}`)
@@ -66,7 +62,7 @@ function SizeMeter({ size }: { size: number }) {
   return (
     <div className="migration-meter">
       <label>
-        Archive size: {formatSize(size)} of {formatSize(MAIL_ARCHIVE_LIMIT)}
+        Taille de l’archive : {formatSize(size)} sur {formatSize(MAIL_ARCHIVE_LIMIT)}
         <meter min={0} max={MAIL_ARCHIVE_LIMIT} value={size} />
       </label>
     </div>
@@ -77,13 +73,13 @@ function PreviewCounts({ preview }: { preview: CalendarImportJob }) {
   const counts = preview.previewCounts;
   return (
     <CountList
-      label="Preview"
+      label="Aperçu"
       entries={[
-        ["New", counts.new],
-        ["Updates", counts.update],
-        ["Already present", counts.duplicate],
-        ["Conflicts", counts.conflict],
-        ["Invalid", counts.invalid],
+        ["nouveaux", counts.new],
+        ["mises à jour", counts.update],
+        ["déjà présents", counts.duplicate],
+        ["conflits", counts.conflict],
+        ["non valides", counts.invalid],
       ]}
     />
   );
@@ -99,7 +95,7 @@ export function ReviewStep({
 }) {
   const limits =
     draft.source === "archive"
-      ? MAIL_IMPORT_LIMITATIONS
+      ? archiveLimits
       : draft.source === "calendar"
         ? calendarLimits
         : directLimits;
@@ -111,27 +107,27 @@ export function ReviewStep({
       )}
       {preview && (
         <>
-          <h3>What the import will do</h3>
+          <h3>Ce que fera l’importation</h3>
           <PreviewCounts preview={preview} />
           {preview.previewCounts.conflict + preview.previewCounts.invalid >
             0 && (
             <p className="migration-note">
-              Conflicting and invalid events will not be imported; they are
-              listed in the report.
+              Les événements en conflit ou non valides ne seront pas importés ;
+              ils figurent dans le rapport.
             </p>
           )}
-          <ReportTable rows={calendarRows(preview)} label="Preview" />
+          <ReportTable rows={calendarRows(preview)} label="Aperçu" />
         </>
       )}
-      <h3>Limits</h3>
+      <h3>Limites</h3>
       <ul className="migration-limits">
         {limits.map((limit) => (
           <li key={limit}>{limit}</li>
         ))}
       </ul>
       <p className="migration-note">
-        Nothing is deleted or changed at the source. Items already imported stay
-        in Esuno if you cancel later.
+        Rien n’est supprimé ni modifié à la source. Les éléments déjà importés
+        restent dans Esuno si vous annulez ensuite.
       </p>
     </>
   );

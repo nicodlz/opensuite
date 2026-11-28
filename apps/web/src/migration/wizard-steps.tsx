@@ -15,7 +15,7 @@ type StepProps = {
 export function SourceStep({ draft, update }: StepProps) {
   return (
     <fieldset className="migration-sources">
-      <legend>What do you want to import?</legend>
+      <legend>Que voulez-vous importer ?</legend>
       {sources.map((source) => (
         <label className="migration-source" key={source.id}>
           <input
@@ -67,7 +67,7 @@ function FilePicker({
         onChange={(event) => onFiles([...(event.target.files ?? [])])}
       />
       {files.length > 0 && (
-        <ul className="migration-files" aria-label="Chosen files">
+        <ul className="migration-files" aria-label="Fichiers choisis">
           {files.map((file) => (
             <li key={`${file.name}-${String(file.size)}`}>
               {file.name} <small>{formatSize(file.size)}</small>
@@ -83,7 +83,7 @@ function ArchiveDetails({ draft, update }: StepProps) {
   return (
     <>
       <FilePicker
-        label="Mail archive"
+        label="Archive de messagerie"
         description={archiveHint}
         accept=".mbox,.eml,application/mbox,message/rfc822"
         multiple={false}
@@ -92,7 +92,7 @@ function ArchiveDetails({ draft, update }: StepProps) {
       />
       {draft.archive?.name.toLowerCase().endsWith(".mbox") && (
         <fieldset className="migration-choice">
-          <legend>MBOX variant</legend>
+          <legend>Variante MBOX</legend>
           <label>
             <input
               type="radio"
@@ -100,7 +100,7 @@ function ArchiveDetails({ draft, update }: StepProps) {
               checked={draft.variant === "mboxo"}
               onChange={() => update({ variant: "mboxo" })}
             />
-            Standard (mboxo), used by Google Takeout and most exporters
+            Standard (mboxo), utilisée par Google Takeout et la plupart des outils d’exportation
           </label>
           <label>
             <input
@@ -109,7 +109,7 @@ function ArchiveDetails({ draft, update }: StepProps) {
               checked={draft.variant === "mboxrd"}
               onChange={() => update({ variant: "mboxrd" })}
             />
-            mboxrd, only if your exporter says so
+            mboxrd, uniquement si votre outil d’exportation l’indique
           </label>
         </fieldset>
       )}
@@ -124,9 +124,9 @@ function ConnectionDetails({ draft, update }: StepProps) {
       {!gmail && (
         <div className="migration-row">
           <TextField
-            label="Server"
-            description="Connections always use TLS (IMAPS)."
-            placeholder="imap.example.com"
+            label="Serveur"
+            description="Les connexions utilisent toujours TLS (IMAPS)."
+            placeholder="imap.exemple.fr"
             autoComplete="off"
             value={draft.host}
             onChange={(event) => update({ host: event.target.value })}
@@ -140,7 +140,7 @@ function ConnectionDetails({ draft, update }: StepProps) {
         </div>
       )}
       <TextField
-        label={gmail ? "Gmail address" : "Username"}
+        label={gmail ? "Adresse Gmail" : "Nom d’utilisateur"}
         type={gmail ? "email" : "text"}
         autoComplete="off"
         spellCheck={false}
@@ -148,22 +148,22 @@ function ConnectionDetails({ draft, update }: StepProps) {
         onChange={(event) => update({ username: event.target.value })}
       />
       <TextField
-        label="App password"
+        label="Mot de passe d’application"
         type="password"
         autoComplete="new-password"
         description={
           gmail
-            ? "Create one in your Google Account under Security, 2-Step Verification, App passwords, and make sure IMAP is on in Gmail. Never use your main Google password; signing in with Google is not available here."
-            : "Use an app password if your provider offers one, rather than your main password."
+            ? "Créez-en un dans votre compte Google (Sécurité › Validation en deux étapes › Mots de passe des applications) et vérifiez qu’IMAP est activé dans Gmail. N’utilisez jamais votre mot de passe Google principal ; la connexion avec Google n’est pas disponible ici."
+            : "Utilisez un mot de passe d’application si votre fournisseur en propose, plutôt que votre mot de passe principal."
         }
         value={draft.password}
         onChange={(event) => update({ password: event.target.value })}
       />
       <p className="migration-note">
-        The password is sent once over a protected connection, stored encrypted
-        for this migration only, and deleted when it ends or after 24 hours. It
-        is never shown again. Remove the app password at your provider once the
-        migration is done.
+        Le mot de passe est envoyé une seule fois par une connexion protégée,
+        conservé chiffré pour cette migration uniquement, puis supprimé à la fin
+        ou au bout de 24 heures. Il n’est jamais réaffiché. Supprimez le mot de
+        passe d’application chez votre fournisseur une fois la migration terminée.
       </p>
     </>
   );
@@ -175,7 +175,7 @@ export function DetailsStep({ draft, update }: StepProps) {
   if (draft.source === "calendar")
     return (
       <FilePicker
-        label="Calendar files"
+        label="Fichiers d’agenda"
         description={calendarHint}
         accept=".ics,text/calendar"
         multiple
@@ -198,23 +198,23 @@ function LabelMappings({
     });
   return (
     <fieldset className="migration-mappings">
-      <legend>Labels and folders (optional)</legend>
+      <legend>Libellés et dossiers (facultatif)</legend>
       <p className="field-description">
         {draft.source === "archive"
-          ? "Gmail labels in a Takeout archive are applied only when you map them to a mailbox."
-          : "Name source folders or Gmail labels, such as Work or [Gmail]/Sent Mail, and choose where they go."}{" "}
-        Every message also goes to the destination above; unmapped labels are
-        not kept.
+          ? "Les libellés Gmail d’une archive Takeout ne sont appliqués que si vous les associez à un dossier."
+          : "Indiquez des dossiers source ou des libellés Gmail, par exemple Travail ou [Gmail]/Sent Mail, et choisissez leur destination."}{" "}
+        Chaque message va aussi dans la destination ci-dessus ; les libellés non
+        associés ne sont pas conservés.
       </p>
       {rows.map((row, index) => (
         <div className="migration-mapping" key={row.id}>
           <TextField
-            label={`Label ${String(index + 1)}`}
+            label={`Libellé ${String(index + 1)}`}
             value={row.label}
             onChange={(event) => change(row.id, { label: event.target.value })}
           />
           <Select
-            label={`Mailbox for label ${String(index + 1)}`}
+            label={`Dossier du libellé ${String(index + 1)}`}
             value={row.mailboxId}
             options={mailboxes}
             onChange={(mailboxId) => change(row.id, { mailboxId })}
@@ -223,12 +223,12 @@ function LabelMappings({
             type="button"
             variant="ghost"
             size="small"
-            aria-label={`Remove label ${String(index + 1)}`}
+            aria-label={`Retirer le libellé ${String(index + 1)}`}
             onClick={() =>
               update({ mappings: rows.filter((item) => item.id !== row.id) })
             }
           >
-            Remove
+            Retirer
           </Button>
         </div>
       ))}
@@ -245,7 +245,7 @@ function LabelMappings({
           })
         }
       >
-        Map a label
+        Associer un libellé
       </Button>
     </fieldset>
   );
@@ -256,7 +256,7 @@ export function DestinationStep({ draft, update }: StepProps) {
   const mailboxes = useMailboxes();
   const calendars = useCalendars();
   const query = calendar ? calendars : mailboxes;
-  if (query.isPending) return <p>Loading destinations…</p>;
+  if (query.isPending) return <p>Chargement des destinations…</p>;
   if (query.isError)
     return (
       <ProblemNotice
@@ -268,7 +268,7 @@ export function DestinationStep({ draft, update }: StepProps) {
   if (calendar)
     return (
       <Select
-        label="Import into calendar"
+        label="Importer dans l’agenda"
         value={draft.calendarId}
         options={calendars.data?.calendars ?? []}
         onChange={(calendarId) => update({ calendarId })}
@@ -278,7 +278,7 @@ export function DestinationStep({ draft, update }: StepProps) {
   return (
     <>
       <Select
-        label="Import into mailbox"
+        label="Importer dans le dossier"
         value={draft.mailboxId}
         options={options}
         onChange={(mailboxId) => update({ mailboxId })}
