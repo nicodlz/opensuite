@@ -42,7 +42,7 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
   --radius-card: 16px;
-  --radius-control: 999px;
+  --radius-control: 10px;
   --font-display: var(--font-body);
   --tap: 48px;
   --ease-out: cubic-bezier(0.2, 0.9, 0.1, 1);
@@ -946,4 +946,7 @@
 /* Screens that have their own primary action hide the floating button. */
 :root:has(.esuno-mono.no-fab) .shell-fab {
   display: none;
+}
+:root:has(.esuno-mono) .admin-workspace-name {
+  color: var(--foreground);
 }
