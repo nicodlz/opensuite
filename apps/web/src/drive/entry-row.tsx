@@ -126,12 +126,12 @@ export function EntryRow(props: EntryProps) {
           {...main}
         >
           <span className="drive-row-icon">
-            {selected && props.phone ? (
-              <span className="drive-selected-mark">
+            {/* The icon stays mounted: a touch that started on it must end on it. */}
+            <FileIcon entry={entry} trash={trash} />
+            {props.phone && (
+              <span className="drive-selected-mark" hidden={!selected}>
                 <Glyph name="check" size={20} />
               </span>
-            ) : (
-              <FileIcon entry={entry} trash={trash} />
             )}
           </span>
           <span className="drive-row-name">
@@ -178,13 +178,14 @@ export function EntryTile(props: EntryProps) {
       >
         {!folder && <Thumbnail entry={entry} trash={trash} />}
         <span className="drive-tile-name">
-          {selected && props.phone ? (
-            <span className="drive-selected-mark small">
-              <Glyph name="check" size={16} />
-            </span>
-          ) : (
+          <span className="drive-tile-icon">
             <FileIcon entry={{ ...entry, contentType: folder ? null : entry.contentType }} trash />
-          )}
+            {props.phone && (
+              <span className="drive-selected-mark small" hidden={!selected}>
+                <Glyph name="check" size={16} />
+              </span>
+            )}
+          </span>
           <span className="drive-name-text">{entry.name}</span>
         </span>
         {!folder && (
