@@ -68,10 +68,10 @@ function readBase64(file: File) {
     reader.addEventListener("load", () => {
       if (typeof reader.result === "string")
         resolve(reader.result.replace(/^data:[^,]*,/, ""));
-      else reject(new Error("Read failed"));
+      else reject(new Error("Lecture impossible"));
     });
     reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error("Read failed")),
+      reject(reader.error ?? new Error("Lecture impossible")),
     );
     reader.readAsDataURL(file);
   });
@@ -119,7 +119,7 @@ export function Composer({
     textBody: state.content.textBody,
     attachments: state.content.attachmentBlobIds.map((blobId) => ({
       blobId,
-      name: "Attachment",
+      name: "Pièce jointe",
     })),
   }));
   const [fields, setFields] = useState<Fields>(initial);
@@ -168,7 +168,7 @@ export function Composer({
       const snapshot = JSON.stringify(value);
       if (saved.current.id && snapshot === saved.current.snapshot)
         return undefined;
-      setStatus("Saving…");
+      setStatus("Enregistrement…");
       const result = saved.current.id
         ? await mailClient.updateDraft({
             accountId,
@@ -178,9 +178,9 @@ export function Composer({
         : await mailClient.createDraft({ accountId, draft: value });
       saved.current = { id: result.id, snapshot };
       draftIdListener.current?.(result.id);
-      setStatus("Draft saved");
+      setStatus("Brouillon enregistré");
       setError((current) =>
-        current.startsWith("Could not save") ? "" : current,
+        current.startsWith("Impossible d’enregistrer") ? "" : current,
       );
       return undefined;
     });
@@ -196,7 +196,7 @@ export function Composer({
     const timer = window.setTimeout(() => {
       persist(value).catch(() => {
         setStatus("");
-        setError("Could not save this draft. Try again.");
+        setError("Impossible d’enregistrer ce brouillon. Réessayez.");
       });
     }, 1500);
     return () => window.clearTimeout(timer);
@@ -218,7 +218,7 @@ export function Composer({
       onClose();
     } catch {
       working.current = false;
-      setError("Could not save this draft. Try again.");
+      setError("Impossible d’enregistrer ce brouillon. Réessayez.");
       setBusy(false);
     }
   }
@@ -227,16 +227,16 @@ export function Composer({
     const recipients = [fields.to, fields.cc, fields.bcc].map(parseAddresses);
     const invalid = recipients.flatMap((item) => item.invalid);
     if (invalid.length) {
-      setError(`Check these addresses: ${invalid.join(", ")}`);
+      setError(`Vérifiez ces adresses : ${invalid.join(", ")}`);
       return;
     }
     if (!recipients[0]?.addresses.length) {
-      setError("Add at least one recipient.");
+      setError("Ajoutez au moins un destinataire.");
       toRef.current?.focus();
       return;
     }
     if (uploading) {
-      setError("Wait for attachments to finish uploading.");
+      setError("Attendez la fin de l’envoi des pièces jointes.");
       return;
     }
     if (
@@ -280,7 +280,7 @@ export function Composer({
     } catch {
       working.current = false;
       setError(
-        "Sending could not be confirmed. Check Sent before trying again.",
+        "L’envoi n’a pas pu être confirmé. Vérifiez les Envoyés avant de réessayer.",
       );
       setBusy(false);
     }
@@ -299,7 +299,7 @@ export function Composer({
       working.current = false;
       setPendingSend(false);
       setError(
-        "Sending could not be confirmed. Check Sent before trying again.",
+        "L’envoi n’a pas pu être confirmé. Vérifiez les Envoyés avant de réessayer.",
       );
       setBusy(false);
     }
@@ -319,7 +319,7 @@ export function Composer({
       onSaved,
       () => {
         setStatus("");
-        setError("Could not save this draft. Try again.");
+        setError("Impossible d’enregistrer ce brouillon. Réessayez.");
       },
     );
   }
@@ -332,7 +332,7 @@ export function Composer({
       // content, which stays here, again.
       await removeSaved();
       if (isEmpty(fields)) {
-        onNotice("Draft discarded.");
+        onNotice("Brouillon supprimé.");
         onClose();
         return;
       }
@@ -340,7 +340,7 @@ export function Composer({
       onDiscard(restore);
     } catch {
       working.current = false;
-      setError("Could not discard this draft.");
+      setError("Impossible de supprimer ce brouillon.");
       setBusy(false);
     }
   }
@@ -362,7 +362,7 @@ export function Composer({
       }));
       setStatus(`${file.name} attached (${formatSize(file.size)})`);
     } catch {
-      setError(`Could not upload ${file.name}.`);
+      setError(`Impossible d’envoyer ${file.name}.`);
     } finally {
       setUploading((count) => count - 1);
     }
@@ -433,7 +433,7 @@ export function Composer({
   }, []);
 
   if (discarded || pendingSend) return null;
-  const title = fields.subject || "New message";
+  const title = fields.subject || "Nouveau message";
   if (minimized)
     return (
       <MinimizedComposer
@@ -456,7 +456,7 @@ export function Composer({
       )}
       <section
         className={`composer ${expanded ? "expanded" : ""} ${dragging ? "dragging" : ""}`}
-        aria-label="Compose message"
+        aria-label="Rédiger un message"
         ref={sectionRef}
       >
         <div className="compose-header">
@@ -464,21 +464,21 @@ export function Composer({
           <div>
             <button
               type="button"
-              aria-label="Minimize draft"
+              aria-label="Réduire le brouillon"
               onClick={() => onMinimize(true)}
             >
               <Icon name="minimize" size={16} />
             </button>
             <button
               type="button"
-              aria-label={expanded ? "Restore size" : "Maximize draft"}
+              aria-label={expanded ? "Taille normale" : "Agrandir le brouillon"}
               onClick={() => setExpanded(!expanded)}
             >
               <Icon name={expanded ? "restore" : "maximize"} size={16} />
             </button>
             <button
               type="button"
-              aria-label="Save and close draft"
+              aria-label="Enregistrer et fermer le brouillon"
               disabled={busy}
               onClick={() => {
                 void close();
@@ -491,7 +491,7 @@ export function Composer({
         <div className="compose-fields">
           {from && (
             <label className="compose-row compose-from">
-              <span>From</span>
+              <span>De</span>
               <select
                 value={fields.from || from}
                 onChange={(event) =>
@@ -520,7 +520,7 @@ export function Composer({
             </label>
           )}
           <div className="compose-row">
-            <label htmlFor={`to-${state.key}`}>To</label>
+            <label htmlFor={`to-${state.key}`}>À</label>
             <input
               ref={toRef}
               id={`to-${state.key}`}
@@ -528,7 +528,7 @@ export function Composer({
               onChange={(event) =>
                 setFields({ ...fields, to: event.target.value })
               }
-              placeholder="Recipients, separated by commas"
+              placeholder="Destinataires, séparés par des virgules"
               autoComplete="email"
             />
             {!showCopies && (
@@ -553,7 +553,7 @@ export function Composer({
                 />
               </label>
               <label className="compose-row">
-                <span>Bcc</span>
+                <span>Cci</span>
                 <input
                   value={fields.bcc}
                   onChange={(event) =>
@@ -564,11 +564,11 @@ export function Composer({
             </>
           )}
           <label className="compose-row">
-            <span className="visually-hidden">Subject</span>
+            <span className="visually-hidden">Objet</span>
             <input
               className="compose-subject"
               value={fields.subject}
-              placeholder="Subject"
+              placeholder="Objet"
               onChange={(event) =>
                 setFields({ ...fields, subject: event.target.value })
               }
@@ -584,7 +584,7 @@ export function Composer({
             onChange={(event) =>
               setFields({ ...fields, textBody: event.target.value })
             }
-            placeholder="Write your message…"
+            placeholder="Rédigez votre message…"
           />
           <AttachmentList
             attachments={fields.attachments}
@@ -617,12 +617,12 @@ export function Composer({
             }}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
-            {emptyWarning === fields ? "Send anyway" : "Send"}{" "}
+            {emptyWarning === fields ? "Envoyer quand même" : "Envoyer"}{" "}
             <Icon name="send" size={16} />
           </Button>
-          <label className="compose-tool" title="Attach files">
+          <label className="compose-tool" title="Joindre des fichiers">
             <Icon name="paperclip" />
-            <span className="visually-hidden">Attach files</span>
+            <span className="visually-hidden">Joindre des fichiers</span>
             <input
               type="file"
               multiple
@@ -643,8 +643,8 @@ export function Composer({
               void discard();
             }}
             disabled={busy}
-            aria-label="Discard draft"
-            title="Discard draft"
+            aria-label="Supprimer le brouillon"
+            title="Supprimer le brouillon"
           >
             <Icon name="trash" />
           </button>
